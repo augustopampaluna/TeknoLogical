@@ -120,6 +120,32 @@ struct HighPassFilter {
 	}
 };
 
+// One-pole lowpass smoother for control signals (gains, params).
+// Time constant in seconds; coefficient is cached per sample time / tau.
+struct OnePoleSmoother {
+	float value = 0.f;
+	float coeff = 1.f;
+	float lastSampleTime = -1.f;
+	float lastTau = -1.f;
+
+	OnePoleSmoother() {}
+	explicit OnePoleSmoother(float initial) : value(initial) {}
+
+	void reset(float v) {
+		value = v;
+	}
+
+	inline float process(float target, float sampleTime, float tau) {
+		if (sampleTime != lastSampleTime || tau != lastTau) {
+			coeff = tau > 0.f ? 1.f - std::exp(-sampleTime / tau) : 1.f;
+			lastSampleTime = sampleTime;
+			lastTau = tau;
+		}
+		value += coeff * (target - value);
+		return value;
+	}
+};
+
 struct DecayEnvelope {
 	float value = 0.f;
 	float decayCoeff = 0.f;
