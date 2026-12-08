@@ -6,8 +6,8 @@ namespace TeknoDSP {
 
 // Trigger-driven sidechain gain envelope with four fixed shapes.
 // The output gain is click-free: every discontinuity (trigger, retrigger,
-// shape C restart, unlatch) is bridged with a short linear ramp starting
-// from the current gain, and the result goes through a ~0.5 ms one-pole
+// shape C restart, unlatch) is bridged with a short S-curve (raised-cosine)
+// ramp starting from the current gain, and the result goes through a ~0.5 ms one-pole
 // smoother as a safety net.
 struct PumpEnvelope {
 	struct ShapeDef {
@@ -20,7 +20,7 @@ struct PumpEnvelope {
 	};
 
 	static constexpr float minGain = 0.03f;
-	static constexpr float attackTime = 0.003f;   // ramp into the duck on trigger
+	static constexpr float attackTime = 0.008f;   // ramp into the duck on trigger
 	static constexpr float unlatchTime = 0.010f;  // ramp back up when shape C latch is released
 	static constexpr float smoothTau = 0.0005f;   // final gain smoother
 
@@ -107,7 +107,9 @@ struct PumpEnvelope {
 				rampDuration = 0.f;
 			}
 			else {
-				target = rampStart + (target - rampStart) * a;
+				// Raised-cosine S-curve: zero slope at both ends, no corner at the trigger
+				float curve = 0.5f - 0.5f * std::cos(a * float(M_PI));
+				target = rampStart + (target - rampStart) * curve;
 				rampTime += sampleTime;
 			}
 		}
