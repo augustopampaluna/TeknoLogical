@@ -4,6 +4,11 @@
 
 namespace TeknoDSP {
 
+// Trigger-driven sidechain gain envelope with four fixed shapes.
+// The output gain is click-free: every discontinuity (trigger, retrigger,
+// shape C restart, unlatch) is bridged with a short S-curve (raised-cosine)
+// ramp starting from the current gain, and the result goes through a ~0.5 ms one-pole
+// smoother as a safety net.
 struct PumpEnvelope {
 	struct ShapeDef {
 		float hold;
@@ -15,6 +20,9 @@ struct PumpEnvelope {
 	};
 
 	static constexpr float minGain = 0.03f;
+	static constexpr float attackTime = 0.008f;   // ramp into the duck on trigger
+	static constexpr float unlatchTime = 0.010f;  // ramp back up when shape C latch is released
+	static constexpr float smoothTau = 0.0005f;   // final gain smoother
 
 	ShapeDef shapes[4] = {
 		{0.040f, 0.280f, 0.70f, 0.000f, 1.00f, false},
@@ -24,11 +32,30 @@ struct PumpEnvelope {
 	};
 
 	bool active = false;
+	int activeShape = 0;  // latched at trigger time
 	float time = 0.f;
 
-	void trigger() {
-		active = true;
+	float rampStart = 1.f;
+	float rampTime = 0.f;
+	float rampDuration = 0.f;  // 0 = no ramp in progress
+
+	float lastGain = 1.f;
+	DSPUtils::OnePoleSmoother smoother{1.f};
+
+	void reset() {
+		active = false;
+		activeShape = 0;
 		time = 0.f;
+		rampDuration = 0.f;
+		lastGain = 1.f;
+		smoother.reset(1.f);
+	}
+
+	void trigger(int shapeIndex) {
+		active = true;
+		activeShape = clamp(shapeIndex, 0, 3);
+		time = 0.f;
+		startRamp(attackTime);
 	}
 
 	float gainFromShape(int idx, float t) const {
@@ -49,28 +76,53 @@ struct PumpEnvelope {
 		return clamp(minGain + (1.f - minGain) * shaped, minGain, 1.f);
 	}
 
-	float process(int shapeIndex, float sampleTime) {
-		if (!active)
-			return 1.f;
+	// selectedShape only matters to release a shape C latch when the user
+	// switches to another shape; a running envelope keeps its latched shape.
+	float process(int selectedShape, float sampleTime) {
+		float target = 1.f;
 
-		shapeIndex = clamp(shapeIndex, 0, 3);
-		float gain = gainFromShape(shapeIndex, time);
-		time += sampleTime;
+		if (active) {
+			const ShapeDef& s = shapes[activeShape];
+			target = gainFromShape(activeShape, time);
+			time += sampleTime;
 
-		const ShapeDef& s = shapes[shapeIndex];
-		if (shapeIndex == 2) {
-			if (!s.latchZero && time > s.fade + 0.01f) {
+			if (activeShape == 2) {
+				bool fadeDone = time > s.fade;
+				if (fadeDone && (!s.latchZero || clamp(selectedShape, 0, 3) != 2)) {
+					active = false;
+					time = 0.f;
+					startRamp(unlatchTime);
+				}
+			}
+			else if (time > s.hold + s.release + 0.01f) {
 				active = false;
 				time = 0.f;
+				target = 1.f;
 			}
 		}
-		else if (time > s.hold + s.release + 0.01f) {
-			active = false;
-			time = 0.f;
-			gain = 1.f;
+
+		if (rampDuration > 0.f) {
+			float a = rampTime / rampDuration;
+			if (a >= 1.f) {
+				rampDuration = 0.f;
+			}
+			else {
+				// Raised-cosine S-curve: zero slope at both ends, no corner at the trigger
+				float curve = 0.5f - 0.5f * std::cos(a * float(M_PI));
+				target = rampStart + (target - rampStart) * curve;
+				rampTime += sampleTime;
+			}
 		}
 
-		return gain;
+		lastGain = smoother.process(target, sampleTime, smoothTau);
+		return lastGain;
+	}
+
+private:
+	void startRamp(float duration) {
+		rampStart = lastGain;
+		rampTime = 0.f;
+		rampDuration = duration;
 	}
 };
 

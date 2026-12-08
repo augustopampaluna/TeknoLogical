@@ -21,5 +21,10 @@ DISTRIBUTABLES += README.md
 DISTRIBUTABLES += $(wildcard LICENSE*)
 DISTRIBUTABLES += $(wildcard presets)
 
+# Install directly into Rack 2's user plugins folder on Windows (MSYS2-safe path)
+ifdef LOCALAPPDATA
+RACK_USER_DIR ?= $(shell cygpath -u "$(LOCALAPPDATA)")/Rack2
+endif
+
 # Include the Rack plugin Makefile framework
 include $(RACK_DIR)/plugin.mk

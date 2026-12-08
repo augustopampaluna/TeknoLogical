@@ -35,6 +35,7 @@ struct TL_Pump : Module {
 	dsp::SchmittTrigger manualTrig;
 	dsp::SchmittTrigger inputTrig;
 	TeknoDSP::PumpEnvelope envelope;
+	DSPUtils::OnePoleSmoother dryWetSmoother{1.f};
 
 	TL_Pump() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -51,6 +52,12 @@ struct TL_Pump : Module {
 		configOutput(OUT_R_OUTPUT, "Out R");
 	}
 
+	void onReset() override {
+		shapeIndex = 0;
+		envelope.reset();
+		dryWetSmoother.reset(params[DRYWET_PARAM].getValue());
+	}
+
 	void process(const ProcessArgs& args) override {
 		if (shapeTrig.process(params[SHAPE_PARAM].getValue()))
 			shapeIndex = (shapeIndex + 1) & 3;
@@ -62,7 +69,7 @@ struct TL_Pump : Module {
 			trig = true;
 
 		if (trig)
-			envelope.trigger();
+			envelope.trigger(shapeIndex);
 
 		float gain = envelope.process(shapeIndex, args.sampleTime);
 
@@ -72,7 +79,7 @@ struct TL_Pump : Module {
 		float wetL = inL * gain;
 		float wetR = inR * gain;
 
-		float dryWet = clamp(params[DRYWET_PARAM].getValue(), 0.f, 1.f);
+		float dryWet = dryWetSmoother.process(clamp(params[DRYWET_PARAM].getValue(), 0.f, 1.f), args.sampleTime, 0.005f);
 		float outL = inL * (1.f - dryWet) + wetL * dryWet;
 		float outR = inR * (1.f - dryWet) + wetR * dryWet;
 
