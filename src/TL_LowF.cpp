@@ -1,5 +1,5 @@
 #include "plugin.hpp"
-#include "../helpers/widgets/sliders.hpp"
+#include "ui/sliders.hpp"
 #include "dsp/lfo.hpp"
 
 struct TL_LowF : Module {

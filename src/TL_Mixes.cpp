@@ -1,11 +1,11 @@
 #include "plugin.hpp"
-#include "../helpers/widgets/sliders.hpp"
+#include "ui/sliders.hpp"
 #include "rack.hpp"
 #include "dsp/digital.hpp"
 #include <array>
 #include <algorithm>
 #include <cmath>
-#include "../helpers/dsp_utils.hpp"
+#include "dsp/dsp_utils.hpp"
 #include "dsp/stereo_mixer_utils.hpp"
 
 using namespace rack;

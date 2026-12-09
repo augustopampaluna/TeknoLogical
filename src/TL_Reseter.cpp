@@ -1,6 +1,6 @@
 #include "plugin.hpp"
-#include "../helpers/widgets/switches.hpp"
-#include "../helpers/messages.hpp"
+#include "ui/switches.hpp"
+#include "expanders/reseter_message.hpp"
 
 extern Model* modelTL_Seq4;  // external model declaration for the neighbor
 

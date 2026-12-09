@@ -1,5 +1,5 @@
 #include "plugin.hpp"
-#include "../helpers/dsp_utils.hpp"
+#include "dsp/dsp_utils.hpp"
 #include "dsp/polyblep_osc.hpp"
 
 using namespace rack;
