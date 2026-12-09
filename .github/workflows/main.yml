@@ -96,9 +96,6 @@ jobs:
           unzip -q Rack-SDK.zip
           rm Rack-SDK.zip
 
-      - name: Strip dev-only modules
-        run: bash .github/scripts/strip-dev-modules.sh
-
       - name: Build plugin
         run: make RACK_DIR=Rack-SDK -j4 dist
 
