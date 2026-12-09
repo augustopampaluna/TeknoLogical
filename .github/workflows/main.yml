@@ -3,50 +3,88 @@ name: Build VCV Rack Plugin
 on:
   push:
     branches: [cross-compiling]
-  pull_request:
-    branches: [cross-compiling]
   workflow_dispatch:
+
+# A new push to the branch cancels the previous, still-running build
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RACK_SDK_VERSION: 2.6.6
 
 jobs:
   build:
-    name: build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
 
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - target: lin-x64
+            runner: ubuntu-latest
+            shell: bash
+          - target: win-x64
+            runner: windows-latest
+            shell: msys2 {0}
+          - target: mac-x64
+            runner: macos-15-intel
+            shell: bash
+          - target: mac-arm64
+            runner: macos-15
+            shell: bash
+
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
 
-      - name: Set up SDK based on OS
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            unzip -q .github/sdk/Rack-SDK-2.4.1-lin-x64.zip
-            echo "RACK_DIR=$PWD/Rack-SDK" >> "$GITHUB_ENV"
-          elif [[ "$RUNNER_OS" == "macOS" ]]; then
-            unzip -q .github/sdk/Rack-SDK-2.4.1-mac-x64.zip
-            echo "RACK_DIR=$PWD/Rack-SDK" >> "$GITHUB_ENV"
-          fi
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            make tar zip unzip zstd curl
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-jq
 
-          if command -v nproc >/dev/null 2>&1; then
-            echo "BUILD_FLAGS=-j$(nproc)" >> "$GITHUB_ENV"
-          else
-            echo "BUILD_FLAGS=-j$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-          fi
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y jq zstd
+
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install jq zstd || true
+
+      - name: Cache Rack SDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: Rack-SDK
+          key: rack-sdk-${{ env.RACK_SDK_VERSION }}-${{ matrix.target }}
+
+      - name: Download Rack SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o Rack-SDK.zip "https://vcvrack.com/downloads/Rack-SDK-${RACK_SDK_VERSION}-${{ matrix.target }}.zip"
+          unzip -q Rack-SDK.zip
+          rm Rack-SDK.zip
+
+      - name: Strip dev-only modules
+        run: bash .github/scripts/strip-dev-modules.sh
 
       - name: Build plugin
-        shell: bash
-        run: make RACK_DIR="$RACK_DIR" $BUILD_FLAGS
+        run: make RACK_DIR=Rack-SDK -j4 dist
 
-      - name: Archive build
+      - name: Upload .vcvplugin
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.os }}-plugin
-          path: |
-            plugin.dylib
-            plugin.so
-          if-no-files-found: ignore
+          name: TeknoLogical-${{ matrix.target }}
+          path: dist/*.vcvplugin
+          if-no-files-found: error
