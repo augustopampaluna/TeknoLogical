@@ -13,7 +13,7 @@ Instead of a traditional compressor with threshold and ratio controls, TL-Pump p
 
 | Control | Description |
 |----------|-------------|
-| **SHAPE** | Selects one of four predefined volume curves. Each press advances sequentially through the shapes. The LED remains softly lit to indicate the active state. |
+| **SHAPE** | Selects one of four predefined volume curves. Each press advances sequentially through the shapes. The LED remains softly lit to indicate the active state. The selected shape is saved with the patch. |
 | **TRIG (button)** | Manual trigger. Fires the envelope exactly like the trigger input. |
 | **DRY/WET** | Crossfade between original signal (Dry) and processed signal (Wet). Default = **100% Wet**. |
 
