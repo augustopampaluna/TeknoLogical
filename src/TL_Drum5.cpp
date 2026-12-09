@@ -2,7 +2,7 @@
 #include "plugin.hpp"
 #include "rack.hpp"
 #include "dsp/filter.hpp"
-#include "../helpers/dsp_utils.hpp"
+#include "dsp/dsp_utils.hpp"
 #include "dsp/sample_player.hpp"
 #include "../res/samples/kick.h"
 #include "../res/samples/snare.h"

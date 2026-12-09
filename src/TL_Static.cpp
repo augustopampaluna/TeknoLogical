@@ -1,7 +1,7 @@
 #include "plugin.hpp"
-#include "../helpers/dsp_utils.hpp"
-#include "../helpers/noise_generators.hpp"
-#include "../helpers/widgets/noise_selector.hpp"
+#include "dsp/dsp_utils.hpp"
+#include "dsp/noise_generators.hpp"
+#include "ui/noise_selector.hpp"
 
 #include <cmath>
 
