@@ -4,10 +4,17 @@ on:
   push:
     branches: [cross-compiling]
   workflow_dispatch:
+  # Reused by release.yml to build a specific commit
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA or branch to build
+        type: string
+        required: true
 
 # A new push to the branch cancels the previous, still-running build
 concurrency:
-  group: build-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -42,6 +49,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows'
