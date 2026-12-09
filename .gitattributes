@@ -1,0 +1,17 @@
+# Normalize line endings: the repository always stores LF; each checkout
+# uses the platform's native ending (CRLF on Windows, LF elsewhere).
+* text=auto
+
+# Files whose line endings must not depend on the platform
+*.bat text eol=crlf
+*.sh  text eol=lf
+
+# Binary files: never convert
+*.png       binary
+*.jpg       binary
+*.wav       binary
+*.dll       binary
+*.so        binary
+*.dylib     binary
+*.zip       binary
+*.vcvplugin binary
