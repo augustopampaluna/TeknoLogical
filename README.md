@@ -1,7 +1,7 @@
 # TeknoLogical Module Collection
 
 <img width="309" height="124" alt="tecnologo" src="https://github.com/user-attachments/assets/8c090297-3238-41ae-8a1e-a2d54ca1af6a" />
-<img width="1766" height="1067" alt="Screenshot 2026-06-14 133955" src="https://github.com/user-attachments/assets/3b7ce652-3ecc-4526-8562-3168eb00a090" />
+<img width="100%" alt="TeknoLogical module suite in VCV Rack" src="media/teknological-suite.png" />
 
 
 ## Overview
