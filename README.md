@@ -33,10 +33,6 @@ This project favors **musical constraint, immediacy, and coherence** - qualities
 - [TL-Treex](docs/TL-Treex.md) – 3-channel stereo mixer with cutoff.
 - [TL-Static](docs/TL-Static.md) – Four-color noise source with XY mix and shared low-pass filter.
 
-## Testing Branch Module
-
-This branch also includes [TL-tester](docs/TL-tester.md), a development panel for checking Rack components and custom UI assets. It is intentionally present on `with-tester-module` and is not part of the main release branch.
-
 ## Installation
 
 1. Clone this repository into your VCV Rack plugins folder:

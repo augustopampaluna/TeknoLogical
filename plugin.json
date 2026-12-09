@@ -14,12 +14,6 @@
   "changelogUrl": "https://github.com/augustopampaluna/TeknoLogical/blob/main/CHANGELOG.md",
   "modules": [
     {
-      "slug": "TL-tester",
-      "name": "TL-tester",
-      "description": "Development panel for testing components.",
-      "tags": ["Blank"]
-    },
-    {
       "slug": "TL-Drum5",
       "name": "TL-Drum5",
       "description": "Compact 5-voice drum sample player.",
