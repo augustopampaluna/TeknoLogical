@@ -1,10 +1,10 @@
 #include "plugin.hpp"
 #include "rack.hpp"
 #include "dsp/digital.hpp"
+#include "dsp/rt_handoff.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <memory>
 #include <string>
 #include <vector>
 #define DR_WAV_IMPLEMENTATION
@@ -53,19 +53,27 @@ struct TL_Deck : Module {
 		double sampleRate = 44100.0;
 	};
 
-	std::shared_ptr<SampleData> sampleData;
+	// Audio data: created on the UI thread, adopted by the audio thread
+	// through a lock-free handoff (see dsp/rt_handoff.hpp).
+	TeknoDSP::RtHandoff<SampleData> sample;
+
+	// UI-thread state (dialog, menu, patch load/save, display).
 	std::string samplePath;
 	std::vector<float> waveformPeak;
+
+	// Playback position (0..1) published by the audio thread for the display.
+	std::atomic<float> displayPosition;
 
 	dsp::SchmittTrigger playButtonTrigger;
 	dsp::SchmittTrigger playCvTrigger;
 	dsp::SchmittTrigger stopButtonTrigger;
 	dsp::SchmittTrigger stopCvTrigger;
 
+	// Audio-thread state.
 	bool playing = false;
 	double playhead = 0.0;
 
-	TL_Deck() {
+	TL_Deck() : displayPosition(0.f) {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
 		configParam(KNOB_VOL_PARAM, 0.f, 1.f, 0.8f, "Volume");
@@ -82,17 +90,17 @@ struct TL_Deck : Module {
 		configOutput(R_OUT_OUTPUT, "Right Out");
 	}
 
-	void buildWaveformCache() {
+	// UI thread: peak cache for the waveform display.
+	void buildWaveformCache(const SampleData& data) {
 		waveformPeak.clear();
 
-		auto data = std::atomic_load(&sampleData);
-		if (!data || data->left.empty())
+		if (data.left.empty())
 			return;
 
 		const int visualSize = 2048;
 		waveformPeak.resize(visualSize, 0.f);
 
-		const size_t totalSamples = data->left.size();
+		const size_t totalSamples = data.left.size();
 
 		for (int i = 0; i < visualSize; i++) {
 			size_t start = (size_t)((double)i / visualSize * totalSamples);
@@ -102,7 +110,7 @@ struct TL_Deck : Module {
 			float peak = 0.f;
 
 			for (size_t j = start; j < end; j++) {
-				float mono = 0.5f * (std::fabs(data->left[j]) + std::fabs(data->right[j]));
+				float mono = 0.5f * (std::fabs(data.left[j]) + std::fabs(data.right[j]));
 				peak = std::max(peak, mono);
 			}
 
@@ -121,7 +129,7 @@ struct TL_Deck : Module {
 			return false;
 		}
 
-		auto newData = std::make_shared<SampleData>();
+		SampleData* newData = new SampleData();
 		newData->left.resize(static_cast<size_t>(frameCount));
 		newData->right.resize(static_cast<size_t>(frameCount));
 		newData->sampleRate = static_cast<double>(fileSampleRate);
@@ -136,25 +144,27 @@ struct TL_Deck : Module {
 
 		drwav_free(interleaved, nullptr);
 
-		std::atomic_store(&sampleData, newData);
+		// Build the display cache before publishing: after publish() the
+		// audio thread owns newData.
+		buildWaveformCache(*newData);
 		samplePath = path;
-		playing = false;
-		playhead = 0.0;
 
-		buildWaveformCache();
+		// The audio thread stops playback when it adopts the new sample.
+		sample.publish(newData);
 
 		return true;
 	}
 
+	// UI thread: unload the current sample.
 	void clearSample() {
-		std::atomic_store(&sampleData, std::shared_ptr<SampleData>());
+		waveformPeak.clear();
 		samplePath.clear();
-		playing = false;
-		playhead = 0.0;
+		sample.publish(new SampleData());
 	}
 
+	// Audio thread only.
 	void startPlayback() {
-		auto data = std::atomic_load(&sampleData);
+		const SampleData* data = sample.current;
 		if (!data || data->left.empty()) {
 			playing = false;
 			playhead = 0.0;
@@ -164,6 +174,7 @@ struct TL_Deck : Module {
 		playhead = 0.0;
 	}
 
+	// Audio thread only.
 	void stopPlayback() {
 		playing = false;
 		playhead = 0.0;
@@ -207,6 +218,10 @@ struct TL_Deck : Module {
 	}
 
 	void process(const ProcessArgs& args) override {
+		// Adopt a newly loaded sample (lock-free, no allocation).
+		if (sample.update())
+			stopPlayback();
+
 		const bool playTrig = playButtonTrigger.process(params[LATCH_PLAY_PARAM].getValue())
 			|| playCvTrigger.process(inputs[CV_PLAY_INPUT].getVoltage());
 		const bool stopTrig = stopButtonTrigger.process(params[LATCH_STOP_PARAM].getValue())
@@ -220,7 +235,7 @@ struct TL_Deck : Module {
 		float outL = 0.f;
 		float outR = 0.f;
 
-		auto data = std::atomic_load(&sampleData);
+		const SampleData* data = sample.current;
 		if (playing && data && !data->left.empty()) {
 			const size_t frameCount = data->left.size();
 			if (playhead >= static_cast<double>(frameCount)) {
@@ -246,6 +261,11 @@ struct TL_Deck : Module {
 				}
 			}
 		}
+
+		const float position = (data && !data->left.empty())
+			? (float)(playhead / (double)data->left.size())
+			: 0.f;
+		displayPosition.store(position, std::memory_order_relaxed);
 
 		outputs[L_OUT_OUTPUT].setVoltage(outL);
 		outputs[R_OUT_OUTPUT].setVoltage(outR);
@@ -305,6 +325,13 @@ struct DeckWaveformDisplay : TransparentWidget {
 		box.size = size;
 	}
 
+	// UI thread: free sample buffers the audio thread no longer uses.
+	void step() override {
+		if (module)
+			module->sample.collect();
+		TransparentWidget::step();
+	}
+
 	void draw(const DrawArgs& args) override {
 		// Background
 		nvgBeginPath(args.vg);
@@ -326,16 +353,7 @@ struct DeckWaveformDisplay : TransparentWidget {
 		const float centerX = box.size.x * 0.5f;
 		const float halfWidth = box.size.x * 0.42f;
 
-		float current = 0.f;
-		float total = 1.f;
-
-		auto data = std::atomic_load(&module->sampleData);
-		if (data && !data->left.empty()) {
-			current = (float)module->playhead;
-			total = (float)data->left.size();
-		}
-
-		const float currentNorm = clamp(current / total, 0.f, 1.f);
+		const float currentNorm = clamp(module->displayPosition.load(std::memory_order_relaxed), 0.f, 1.f);
 		const int cacheSize = (int)module->waveformPeak.size();
 
 		// Visible vertical window around current playback position.
