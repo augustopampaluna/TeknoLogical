@@ -1,0 +1,75 @@
+name: Release
+
+# Manual release: Actions -> Release -> Run workflow.
+# Always releases the current head of the cross-compiling branch, using the
+# "version" field of plugin.json as the release tag (v<version>).
+# This file must also exist on the default branch (main) for the
+# "Run workflow" button to show up in GitHub.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: prepare
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+      sha: ${{ steps.info.outputs.sha }}
+    steps:
+      - name: Checkout cross-compiling
+        uses: actions/checkout@v5
+        with:
+          ref: cross-compiling
+          fetch-depth: 0
+
+      - name: Read version and check tag
+        id: info
+        run: |
+          VERSION=$(jq -r .version plugin.json)
+          SHA=$(git rev-parse HEAD)
+          echo "Version: $VERSION"
+          echo "Commit:  $SHA"
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null; then
+            echo "::error::Tag v${VERSION} already exists. Bump \"version\" in plugin.json before releasing."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    uses: augustopampaluna/TeknoLogical/.github/workflows/main.yml@cross-compiling
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+
+  publish:
+    name: publish
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v6
+        with:
+          pattern: TeknoLogical-*
+          merge-multiple: true
+          path: packages
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          ls -l packages
+          gh release create "v${VERSION}" packages/*.vcvplugin \
+            --target "$SHA" \
+            --title "TeknoLogical v${VERSION}" \
+            --generate-notes
