@@ -58,6 +58,19 @@ struct TL_Pump : Module {
 		dryWetSmoother.reset(params[DRYWET_PARAM].getValue());
 	}
 
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "shapeIndex", json_integer(shapeIndex));
+		return rootJ;
+	}
+
+	// Patches saved before this key existed load with shape A (index 0).
+	void dataFromJson(json_t* rootJ) override {
+		json_t* shapeJ = json_object_get(rootJ, "shapeIndex");
+		if (shapeJ && json_is_integer(shapeJ))
+			shapeIndex = clamp((int) json_integer_value(shapeJ), 0, 3);
+	}
+
 	void process(const ProcessArgs& args) override {
 		if (shapeTrig.process(params[SHAPE_PARAM].getValue()))
 			shapeIndex = (shapeIndex + 1) & 3;
