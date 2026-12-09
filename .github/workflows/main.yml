@@ -49,10 +49,21 @@ jobs:
         with:
           msystem: MINGW64
           update: true
+          # jq comes from the runner's own PATH (mingw-w64-x86_64-jq is not
+          # reliable anymore since MSYS2 deprecated the MINGW64 environment).
+          # gcc stays on MINGW64 to match the CRT the Rack SDK is built with.
+          path-type: inherit
+          suppress-deprecation-warnings: msystem-mingw64
           install: >-
             make tar zip unzip zstd curl
             mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-jq
+
+      - name: Show toolchain (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          which gcc make jq zstd tar unzip curl
+          gcc --version | head -1
+          jq --version
 
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
