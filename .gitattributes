@@ -15,3 +15,4 @@
 *.dylib     binary
 *.zip       binary
 *.vcvplugin binary
+*.vcv       binary
