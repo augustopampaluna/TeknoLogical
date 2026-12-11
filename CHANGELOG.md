@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Module names unified as `TL-Xxx` in the module browser; descriptions and tags reviewed (#28). Slugs are unchanged, so existing patches load as before.
 
 ### Fixed
+- TL-Deck: no clicks on Stop, on retrigger or at the end of the file (3 ms fade-out), and smoothed volume. Playback still starts on the exact trigger sample at full level (#12).
 - TL-Deck: loading a WAV while playing no longer risks glitches or crashes; sample loading and transport are now real-time safe (#11).
 - TL-Pump: the selected shape is now saved with the patch (#13).
 - Bug fixes in TL-Drum5 and TL-Bass.

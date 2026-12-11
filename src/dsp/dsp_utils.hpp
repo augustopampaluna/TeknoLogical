@@ -146,6 +146,35 @@ struct OnePoleSmoother {
 	}
 };
 
+// Linear fade to silence for click-free stops. start() sets the gain to 1;
+// process() returns the current gain and moves it down to 0 over `duration`
+// seconds. Gain 0 means idle.
+struct FadeOutRamp {
+	float gain = 0.f;
+	float step = 0.f;
+
+	void start(float sampleTime, float duration) {
+		gain = 1.f;
+		step = duration > 0.f ? sampleTime / duration : 1.f;
+	}
+
+	void reset() {
+		gain = 0.f;
+	}
+
+	bool active() const {
+		return gain > 0.f;
+	}
+
+	inline float process() {
+		const float g = gain;
+		gain -= step;
+		if (gain < 0.f)
+			gain = 0.f;
+		return g;
+	}
+};
+
 struct DecayEnvelope {
 	float value = 0.f;
 	float decayCoeff = 0.f;

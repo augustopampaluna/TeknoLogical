@@ -2,6 +2,7 @@
 #include "rack.hpp"
 #include "dsp/digital.hpp"
 #include "dsp/rt_handoff.hpp"
+#include "dsp/dsp_utils.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -70,8 +71,24 @@ struct TL_Deck : Module {
 	dsp::SchmittTrigger stopCvTrigger;
 
 	// Audio-thread state.
+	// Main voice: starts at frame 0, at full level, on the exact sample of the
+	// Play trigger. It is never faded in, so the first beat keeps its timing
+	// and its attack.
 	bool playing = false;
 	double playhead = 0.0;
+
+	// Tail voice: what was playing when Stop or a retrigger arrived, faded out
+	// over a few ms so the cut does not click. It never delays the main voice.
+	double tailPlayhead = 0.0;
+	DSPUtils::FadeOutRamp tailFade;
+
+	// Volume (knob x CV), smoothed against zipper noise. Tracked even while
+	// stopped, so a new start never ramps from an old value.
+	DSPUtils::OnePoleSmoother volSmoother;
+	bool volSmootherReady = false;
+
+	static constexpr float FADE_TIME = 0.003f;   // stop / retrigger / end-of-file fade (s)
+	static constexpr float VOLUME_TAU = 0.005f;  // volume smoothing time constant (s)
 
 	TL_Deck() : displayPosition(0.f) {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -162,22 +179,48 @@ struct TL_Deck : Module {
 		sample.publish(new SampleData());
 	}
 
-	// Audio thread only.
-	void startPlayback() {
+	// Audio thread only: the running voice (if any) becomes the fading tail.
+	void releaseToTail(float sampleTime) {
+		if (!playing)
+			return;
+		tailPlayhead = playhead;
+		tailFade.start(sampleTime, FADE_TIME);
+	}
+
+	// Audio thread only. Always starts at frame 0 on this very sample; on a
+	// retrigger the previous playback fades out underneath.
+	void startPlayback(float sampleTime) {
 		const SampleData* data = sample.current;
 		if (!data || data->left.empty()) {
 			playing = false;
 			playhead = 0.0;
 			return;
 		}
+		releaseToTail(sampleTime);
 		playing = true;
 		playhead = 0.0;
 	}
 
 	// Audio thread only.
-	void stopPlayback() {
+	void stopPlayback(float sampleTime) {
+		releaseToTail(sampleTime);
 		playing = false;
 		playhead = 0.0;
+	}
+
+	// Audio thread only: immediate stop without fade. Used when the sample
+	// data changes, because the old buffer is retired and cannot be read.
+	void cutPlayback() {
+		playing = false;
+		playhead = 0.0;
+		tailFade.reset();
+	}
+
+	// Gain for the last FADE_TIME of the file, so a WAV that does not end at
+	// zero does not click when playback reaches its end.
+	static float endOfFileGain(double position, double frameCount, double fadeFrames) {
+		const double remaining = frameCount - position;
+		return remaining < fadeFrames ? (float)(remaining / fadeFrames) : 1.f;
 	}
 
 	json_t* dataToJson() override {
@@ -218,9 +261,10 @@ struct TL_Deck : Module {
 	}
 
 	void process(const ProcessArgs& args) override {
-		// Adopt a newly loaded sample (lock-free, no allocation).
+		// Adopt a newly loaded sample (lock-free, no allocation). The old buffer
+		// is retired, so playback stops at once.
 		if (sample.update())
-			stopPlayback();
+			cutPlayback();
 
 		const bool playTrig = playButtonTrigger.process(params[LATCH_PLAY_PARAM].getValue())
 			|| playCvTrigger.process(inputs[CV_PLAY_INPUT].getVoltage());
@@ -228,38 +272,76 @@ struct TL_Deck : Module {
 			|| stopCvTrigger.process(inputs[CV_STOP_INPUT].getVoltage());
 
 		if (playTrig)
-			startPlayback();
+			startPlayback(args.sampleTime);
 		if (stopTrig)
-			stopPlayback();
+			stopPlayback(args.sampleTime);
+
+		// Volume: knob x CV, smoothed. Once the controls stop moving it settles
+		// on exactly the target value, so the level is the same as unsmoothed.
+		const float knobVol = clamp(params[KNOB_VOL_PARAM].getValue(), 0.f, 1.f);
+		float volTarget = knobVol;
+		if (inputs[CV_VOL_INPUT].isConnected()) {
+			float cv01 = clamp(inputs[CV_VOL_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+			volTarget = knobVol * cv01;
+		}
+		// While nothing sounds there is nothing to smooth: jump to the target so
+		// the next start is at exactly the set level from its first sample.
+		if (!volSmootherReady || (!playing && !tailFade.active())) {
+			volSmoother.reset(volTarget);
+			volSmootherReady = true;
+		}
+		float vol = volSmoother.process(volTarget, args.sampleTime, VOLUME_TAU);
+		// Snap the last 0.01 % (a float one-pole never lands exactly on the target).
+		if (std::fabs(vol - volTarget) < 1e-4f) {
+			volSmoother.reset(volTarget);
+			vol = volTarget;
+		}
 
 		float outL = 0.f;
 		float outR = 0.f;
 
 		const SampleData* data = sample.current;
-		if (playing && data && !data->left.empty()) {
-			const size_t frameCount = data->left.size();
-			if (playhead >= static_cast<double>(frameCount)) {
-				stopPlayback();
-			}
-			else {
-				float sampleL = getInterpolatedSample(data->left, playhead);
-				float sampleR = getInterpolatedSample(data->right, playhead);
+		if (data && !data->left.empty() && (playing || tailFade.active())) {
+			const double frameCount = static_cast<double>(data->left.size());
+			const double step = data->sampleRate / args.sampleRate;
+			const double fadeFrames = (double)FADE_TIME * data->sampleRate;
+			float sumL = 0.f;
+			float sumR = 0.f;
 
-				float knobVol = clamp(params[KNOB_VOL_PARAM].getValue(), 0.f, 1.f);
-				float vol = knobVol;
-				if (inputs[CV_VOL_INPUT].isConnected()) {
-					float cv01 = clamp(inputs[CV_VOL_INPUT].getVoltage() / 10.f, 0.f, 1.f);
-					vol = knobVol * cv01;
+			// Main voice: full level from frame 0.
+			if (playing) {
+				if (playhead >= frameCount) {
+					playing = false;
+					playhead = 0.0;
 				}
+				else {
+					const float gain = endOfFileGain(playhead, frameCount, fadeFrames);
+					sumL += getInterpolatedSample(data->left, playhead) * gain;
+					sumR += getInterpolatedSample(data->right, playhead) * gain;
 
-				outL = clamp(sampleL * 5.f * vol, -5.f, 5.f);
-				outR = clamp(sampleR * 5.f * vol, -5.f, 5.f);
-
-				playhead += data->sampleRate / args.sampleRate;
-				if (playhead >= static_cast<double>(frameCount)) {
-					stopPlayback();
+					playhead += step;
+					if (playhead >= frameCount) {
+						playing = false;
+						playhead = 0.0;
+					}
 				}
 			}
+
+			// Tail voice: fading out after Stop or a retrigger.
+			if (tailFade.active()) {
+				if (tailPlayhead >= frameCount) {
+					tailFade.reset();
+				}
+				else {
+					const float gain = tailFade.process() * endOfFileGain(tailPlayhead, frameCount, fadeFrames);
+					sumL += getInterpolatedSample(data->left, tailPlayhead) * gain;
+					sumR += getInterpolatedSample(data->right, tailPlayhead) * gain;
+					tailPlayhead += step;
+				}
+			}
+
+			outL = clamp(sumL * 5.f * vol, -5.f, 5.f);
+			outR = clamp(sumR * 5.f * vol, -5.f, 5.f);
 		}
 
 		const float position = (data && !data->left.empty())
