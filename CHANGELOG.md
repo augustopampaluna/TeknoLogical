@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - New logo on the TL-Reseter and TL-VuLR panels.
 
 ### Changed
+- TL-Bass, TL-Pump, TL-Deck and TL-Shape: the trigger jacks and buttons share one rule: high above 1 V, low again below 0.1 V. TL-Pump and TL-Deck used to rearm at 0 V; the TL-Shape gate now has the same hysteresis (#21).
 - TL-Pump: click-free envelope (short S-curve attack, ramped gain) and smoothed Dry/Wet.
 - Module names unified as `TL-Xxx` in the module browser; descriptions and tags reviewed (#28). Slugs are unchanged, so existing patches load as before.
 
@@ -28,6 +29,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Reusable DSP and UI code moved to `src/tl/dsp`, `src/tl/ui` and `src/tl/expanders`, so our includes can't be confused with Rack's `dsp/` and `ui/`; the legacy `helpers/` folder was removed (#14, #23).
 - Shared code uses a single `tl` namespace (`tl::ui` for widgets); dead code removed and panel screws added by one `addPanelScrews()` helper (#23).
 - Line endings normalized with `.gitattributes` (#15).
+- TL-Mixes and TL-Treex share `tl::StereoChannelStrip` and `tl::StereoBus`; same output, bit for bit (#18).
+- One `tl::SegmentMeter<N>` for the meters of TL-Mixes, TL-Treex, TL-VuLR and TL-Shape, written at light rate (#20).
+- `tl::TriggerSource` for "trigger jack or button" (#21).
+- TL-Drum5: one `DrumVoice` per voice instead of a 19-argument function; Push and Link are switches in the context menu (#22).
+- TL-Seq4 tracks use `StepTrack`, TL-Odd5 rows use `CvStepRow`; TL-Reseter talks to TL-Seq4 through the standard Rack expander message flip (#19).
 - Manual release workflow for cross-platform builds.
 
 ## 2.0.6
