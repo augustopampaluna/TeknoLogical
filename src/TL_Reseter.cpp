@@ -37,10 +37,6 @@ struct TL_Reseter : Module {
 	bool lastAPressed = false;
 	bool lastBPressed = false;
 
-	// Expander message buffers (left/right)
-	tl::ReseterMessage leftBuf[2];
-	tl::ReseterMessage rightBuf[2];
-
 // --------------------   Constructor / configuration  ---------------------------
 	TL_Reseter() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -50,12 +46,6 @@ struct TL_Reseter : Module {
 		configSwitch(SIDE_B_PARAM, 0.f, 1.f, 0.f, "Side B", {"Left", "Right"});
 		configInput(IN_A_INPUT, "Gate A");
 		configInput(IN_B_INPUT, "Gate B");
-
-		// Expander: bind producer/consumer buffers for message flips
-		leftExpander.producerMessage  = &leftBuf[0];
-		leftExpander.consumerMessage  = &leftBuf[1];
-		rightExpander.producerMessage = &rightBuf[0];
-		rightExpander.consumerMessage = &rightBuf[1];
 	}
 
 // --------------------   Helpers: UI feedback & expander I/O  -------------------
@@ -92,28 +82,24 @@ struct TL_Reseter : Module {
 		bool bToLeft  = params[SIDE_B_PARAM].getValue() == 0 && sendB;
 		bool bToRight = params[SIDE_B_PARAM].getValue() == 1 && sendB;
 
-		auto* l = (tl::ReseterMessage*) leftExpander.producerMessage;
-		auto* r = (tl::ReseterMessage*) rightExpander.producerMessage;
+		sendToNeighbor(leftExpander.module, true, aToLeft, bToLeft);
+		sendToNeighbor(rightExpander.module, false, aToRight, bToRight);
+	}
 
-		// Send to left (only if the neighbor is TL_Seq4), otherwise clear
-		if (leftExpander.module && leftExpander.module->model == modelTL_Seq4) {
-			l->aGate = aToLeft;
-			l->bGate = bToLeft;
-			leftExpander.requestMessageFlip();
-		} else {
-			l->aGate = false;
-			l->bGate = false;
-		}
-
-		// Send to right (only if the neighbor is TL_Seq4), otherwise clear
-		if (rightExpander.module && rightExpander.module->model == modelTL_Seq4) {
-			r->aGate = aToRight;
-			r->bGate = bToRight;
-			rightExpander.requestMessageFlip();
-		} else {
-			r->aGate = false;
-			r->bGate = false;
-		}
+	// Official Rack expander path: the message goes into the TL_Seq4
+	// neighbour's own buffer (its right side if it sits on our left, and the
+	// other way round), then the flip is requested on that side. The
+	// neighbour reads it from its consumer buffer on the next frame.
+	static void sendToNeighbor(Module* neighbor, bool neighborOnLeft, bool a, bool b) {
+		if (!neighbor || neighbor->model != modelTL_Seq4)
+			return;
+		Expander& expander = neighborOnLeft ? neighbor->rightExpander : neighbor->leftExpander;
+		auto* message = (tl::ReseterMessage*) expander.producerMessage;
+		if (!message)
+			return;
+		message->aGate = a;
+		message->bGate = b;
+		expander.requestMessageFlip();
 	}
 
 // --------------------   Process: per-sample UI + expander messaging ------------
