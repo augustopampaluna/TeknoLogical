@@ -36,6 +36,14 @@ struct TL_Reseter : Module {
     bool bPressed = false;
 	bool lastAPressed = false;
 	bool lastBPressed = false;
+	// Pressed at any sample since the last light update, so even a one-sample
+	// gate still flashes its LED.
+	bool aSeen = false;
+	bool bSeen = false;
+
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 // --------------------   Constructor / configuration  ---------------------------
 	TL_Reseter() {
@@ -46,19 +54,27 @@ struct TL_Reseter : Module {
 		configSwitch(SIDE_B_PARAM, 0.f, 1.f, 0.f, "Side B", {"Left", "Right"});
 		configInput(IN_A_INPUT, "Gate A");
 		configInput(IN_B_INPUT, "Gate B");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 // --------------------   Helpers: UI feedback & expander I/O  -------------------
-    void updateLightsAndTriggers(float deltaTime) {
+    void readButtons() {
         // Read momentary buttons or gate inputs (>= 1 V considered active)
         aPressed = (params[PUSH_A_PARAM].getValue() > 0.f) 
                 || (inputs[IN_A_INPUT].isConnected() && std::fabs(inputs[IN_A_INPUT].getVoltage()) > 1.f);
         bPressed = (params[PUSH_B_PARAM].getValue() > 0.f) 
                 || (inputs[IN_B_INPUT].isConnected() && std::fabs(inputs[IN_B_INPUT].getVoltage()) > 1.f);
+        aSeen |= aPressed;
+        bSeen |= bPressed;
+    }
 
-        // Simple one-pole rise/fall for LED intensities
-        aLightIntensity += (aPressed ? (1.f - aLightIntensity) : -5.f * deltaTime);
-        bLightIntensity += (bPressed ? (1.f - bLightIntensity) : -5.f * deltaTime);
+    // LED fade: jumps up while pressed, falls at 5 per second. Light rate.
+    void updateLights(float deltaTime) {
+        aLightIntensity += (aSeen ? (1.f - aLightIntensity) : -5.f * deltaTime);
+        bLightIntensity += (bSeen ? (1.f - bLightIntensity) : -5.f * deltaTime);
+        aSeen = false;
+        bSeen = false;
 
         // Clamp to [0..1]
         aLightIntensity = clamp(aLightIntensity, 0.f, 1.f);
@@ -104,8 +120,10 @@ struct TL_Reseter : Module {
 
 // --------------------   Process: per-sample UI + expander messaging ------------
 	void process(const ProcessArgs& args) override {
-        updateLightsAndTriggers(args.sampleTime);
+        readButtons();
 		sendToExpander();
+		if (lightDivider.process())
+			updateLights(args.sampleTime * LIGHT_DIVISION);
     }
 };
 

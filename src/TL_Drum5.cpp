@@ -36,6 +36,7 @@ struct DrumVoice {
 	tl::DecayEnvelope envelope;
 	tl::CachedLowPass lowFilter;
 	tl::CachedHighPass highFilter;
+	float level = 0.f;  // last output sample, for the LED
 };
 
 // General structure.
@@ -107,6 +108,10 @@ struct TL_Drum5 : Module {
 	// Mix order: kick, snare, clap, closed hat, open hat.
 	DrumVoice voices[VOICES];
 
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
+
 // --------------------   Config module  -----------------------------------------
 	TL_Drum5() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -125,6 +130,7 @@ struct TL_Drum5 : Module {
 		};
 		for (int v = 0; v < VOICES; ++v)
 			voices[v].ids = ids[v];
+		lightDivider.setDivision(LIGHT_DIVISION);
 
 		static const std::vector<std::string> offOnLabels = {"Off", "On"};
 
@@ -217,7 +223,7 @@ struct TL_Drum5 : Module {
 		sample = tl::applyVolume(sample, volume);
 
 		outputs[id.output].setVoltage(sample * 5.f);
-		lights[id.light].setBrightness(std::fabs(sample));
+		v.level = sample;
 
 		if (link == 0.f) {
 			float masterLeft, masterRight;
@@ -234,6 +240,11 @@ struct TL_Drum5 : Module {
 
 		for (int v = 0; v < VOICES; ++v)
 			processVoice(voices[v], args.sampleRate, mixLeft, mixRight);
+
+		if (lightDivider.process()) {
+			for (int v = 0; v < VOICES; ++v)
+				lights[voices[v].ids.light].setBrightness(std::fabs(voices[v].level));
+		}
 
 		// Stereo outs, rescaled and soft-limited to +/-5 V audio levels.
 		outputs[OUT_L_OUTPUT].setVoltage(tl::softLimit5V(mixLeft * 5.f));

@@ -80,7 +80,7 @@ struct TL_Treex : Module {
 	// (~1.1 ms) towards the signal level, the same as the former per-sample
 	// 0.98 decay at 44.1 kHz.
 	static constexpr float VU_RELEASE = 0.00112f;
-	static constexpr int LIGHT_DIVISION = 32;
+	static constexpr int LIGHT_DIVISION = 32;  // VU and channel LEDs
 
 	tl::StereoChannelStrip strips[CH];
 	tl::StereoBus bus;
@@ -115,7 +115,7 @@ struct TL_Treex : Module {
 		static const float vuThresholds[5] = {0.05f, 0.12f, 0.25f, 0.50f, 0.90f};
 		vuL.setThresholds(vuThresholds);
 		vuR.setThresholds(vuThresholds);
-		setupSampleRate(sampleRate);
+		setupSampleRate(APP->engine->getSampleRate());
 		lightDivider.setDivision(LIGHT_DIVISION);
 
 		onReset();
@@ -143,9 +143,6 @@ struct TL_Treex : Module {
 
 	// Per-channel mixing (see tl::StereoChannelStrip), limiter and VU. No master.
 	void process(const ProcessArgs& args) override {
-		if (args.sampleRate != sampleRate)
-			setupSampleRate(args.sampleRate);
-
 		bus.clear();
 		tl::mixStereoChannels(*this, strips, bus);
 
@@ -158,6 +155,7 @@ struct TL_Treex : Module {
 		if (lightDivider.process()) {
 			vuL.write(lights, L_VU_1_LIGHT);
 			vuR.write(lights, R_VU_1_LIGHT);
+			tl::writeStereoChannelLeds<TL_Treex, CH>(*this);
 		}
 
 		outputs[OUT_L_OUTPUT].setVoltage(outL);

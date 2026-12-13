@@ -32,9 +32,9 @@ struct CvStepRow {
 		m.outputs[output].setVoltage(m.params[firstKnobParam + currentStep].getValue() * spread);
 	}
 
-	void writeLeds(Module& m, float sampleTime) const {
+	void writeLeds(Module& m, float deltaTime) const {
 		for (int i = 0; i < length; i++)
-			m.lights[firstLight + i].setBrightnessSmooth(i == currentStep ? 1.f : 0.f, sampleTime);
+			m.lights[firstLight + i].setBrightnessSmooth(i == currentStep ? 1.f : 0.f, deltaTime);
 	}
 };
 
@@ -104,6 +104,10 @@ struct TL_Odd5 : Module {
 		CvStepRow(7, KNOB_71_PARAM, LED_71_LIGHT, IN_7_INPUT, OUT_7_OUTPUT),
 	};
 
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
+
 	TL_Odd5() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
@@ -138,6 +142,8 @@ struct TL_Odd5 : Module {
 		configOutput(OUT_3_OUTPUT, "Seq3");
 		configOutput(OUT_5_OUTPUT, "Seq5");
 		configOutput(OUT_7_OUTPUT, "Seq7");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 	void process(const ProcessArgs& args) override {
@@ -150,8 +156,10 @@ struct TL_Odd5 : Module {
 		for (int r = 0; r < ROWS; ++r)
 			rows[r].writeOutput(*this, spread);
 
-		for (int r = 0; r < ROWS; ++r)
-			rows[r].writeLeds(*this, args.sampleTime);
+		if (lightDivider.process()) {
+			for (int r = 0; r < ROWS; ++r)
+				rows[r].writeLeds(*this, args.sampleTime * LIGHT_DIVISION);
+		}
 	}
 
 };

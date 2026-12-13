@@ -86,6 +86,10 @@ struct TL_Deck : Module {
 	tl::OnePoleSmoother volSmoother;
 	bool volSmootherReady = false;
 
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
+
 	static constexpr float FADE_TIME = 0.003f;   // stop / retrigger / end-of-file fade (s)
 	static constexpr float VOLUME_TAU = 0.005f;  // volume smoothing time constant (s)
 
@@ -104,6 +108,8 @@ struct TL_Deck : Module {
 
 		configOutput(L_OUT_OUTPUT, "Left Out");
 		configOutput(R_OUT_OUTPUT, "Right Out");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 	// UI thread: peak cache for the waveform display.
@@ -348,6 +354,9 @@ struct TL_Deck : Module {
 
 		outputs[L_OUT_OUTPUT].setVoltage(outL);
 		outputs[R_OUT_OUTPUT].setVoltage(outR);
+
+		if (!lightDivider.process())
+			return;
 
 		const float loadedBright = (data && !data->left.empty()) ? 1.f : 0.f;
 		const float playBright = playing ? 1.f : 0.f;

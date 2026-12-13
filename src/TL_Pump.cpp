@@ -37,6 +37,9 @@ struct TL_Pump : Module {
 	tl::TriggerSource trigger;  // jack or manual button
 	tl::PumpEnvelope envelope;
 	tl::OnePoleSmoother dryWetSmoother{1.f};
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 	TL_Pump() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -51,6 +54,8 @@ struct TL_Pump : Module {
 
 		configOutput(OUT_L_OUTPUT, "Out L");
 		configOutput(OUT_R_OUTPUT, "Out R");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 	void onReset() override {
@@ -93,6 +98,9 @@ struct TL_Pump : Module {
 
 		outputs[OUT_L_OUTPUT].setVoltage(outL);
 		outputs[OUT_R_OUTPUT].setVoltage(outR);
+
+		if (!lightDivider.process())
+			return;
 
 		lights[LED_A_LIGHT].setBrightness(shapeIndex == 0 ? 1.f : 0.f);
 		lights[LED_B_LIGHT].setBrightness(shapeIndex == 1 ? 1.f : 0.f);

@@ -150,9 +150,9 @@ inline bool channelAudible(bool mute, bool solo, bool anySolo) {
 }
 
 // Runs the channel strips of a TeknoLogical stereo mixer (TL-Mixes, TL-Treex)
-// and adds them to the bus. Also writes the CUT/MUTE/SOLO LEDs.
-// The module must use the shared id layout, each block indexed by channel:
-// CUT/PAN/VOL/MUTE/SOLO_1_PARAM, L/R/VOL/PAN_IN_1_INPUT, LED_1_LIGHT, MUTE/SOLO_1_LED.
+// and adds them to the bus. The module must use the shared id layout, each
+// block indexed by channel: CUT/PAN/VOL/MUTE/SOLO_1_PARAM,
+// L/R/VOL/PAN_IN_1_INPUT, LED_1_LIGHT, MUTE/SOLO_1_LED.
 template <typename TModule, int N>
 void mixStereoChannels(TModule& m, StereoChannelStrip (&strips)[N], StereoBus& bus) {
 	bool anySolo = false;
@@ -163,10 +163,6 @@ void mixStereoChannels(TModule& m, StereoChannelStrip (&strips)[N], StereoBus& b
 		const bool cut = m.params[TModule::CUT_1_PARAM + c].getValue() > 0.5f;
 		const bool mute = m.params[TModule::MUTE_1_PARAM + c].getValue() > 0.5f;
 		const bool solo = m.params[TModule::SOLO_1_PARAM + c].getValue() > 0.5f;
-
-		m.lights[TModule::LED_1_LIGHT + c].setBrightness(cut ? 1.f : 0.f);
-		m.lights[TModule::MUTE_1_LED + c].setBrightness(mute ? 1.f : 0.f);
-		m.lights[TModule::SOLO_1_LED + c].setBrightness(solo ? 1.f : 0.f);
 
 		if (!channelAudible(mute, solo, anySolo))
 			continue;
@@ -188,6 +184,16 @@ void mixStereoChannels(TModule& m, StereoChannelStrip (&strips)[N], StereoBus& b
 		in.panCv = m.inputs[TModule::PAN_IN_1_INPUT + c].getVoltage();
 
 		strips[c].process(in, bus);
+	}
+}
+
+// CUT/MUTE/SOLO LEDs of a stereo mixer (same id layout). Call at light rate.
+template <typename TModule, int N>
+void writeStereoChannelLeds(TModule& m) {
+	for (int c = 0; c < N; ++c) {
+		m.lights[TModule::LED_1_LIGHT + c].setBrightness(m.params[TModule::CUT_1_PARAM + c].getValue() > 0.5f ? 1.f : 0.f);
+		m.lights[TModule::MUTE_1_LED + c].setBrightness(m.params[TModule::MUTE_1_PARAM + c].getValue() > 0.5f ? 1.f : 0.f);
+		m.lights[TModule::SOLO_1_LED + c].setBrightness(m.params[TModule::SOLO_1_PARAM + c].getValue() > 0.5f ? 1.f : 0.f);
 	}
 }
 

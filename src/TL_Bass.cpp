@@ -69,6 +69,9 @@ struct TL_Bass : Module {
 
 	// Trigger LED pulse holder
 	dsp::PulseGenerator trigLed;
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 	TL_Bass() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -84,6 +87,7 @@ struct TL_Bass : Module {
 		configOutput(OUT_MONO_OUTPUT,   "Mono");
 
 		filterDivider.setDivision(FILTER_DIVISION);
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 	// -------------------------------------------------------------------------
@@ -122,7 +126,9 @@ struct TL_Bass : Module {
 
 		// Short LED pulse on trigger
 		if (fired) trigLed.trigger(1e-3f);
-		lights[BTN_TRIG_LIGHT].setBrightness(trigLed.process(args.sampleTime) ? 1.f : 0.f);
+		const bool ledOn = trigLed.process(args.sampleTime);
+		if (lightDivider.process())
+			lights[BTN_TRIG_LIGHT].setBrightness(ledOn ? 1.f : 0.f);
 
 		// --- Decay (knob + CV) ---
 		const bool decayCvConnected = inputs[DECAY_JACK_INPUT].isConnected();

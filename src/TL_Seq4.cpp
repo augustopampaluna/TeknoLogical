@@ -43,6 +43,12 @@ struct StepTrack {
 		return lengthState ? ids.longLength : ids.shortLength;
 	}
 
+	// The switches show the toggled state; write only when it changed.
+	static void setIfChanged(engine::Param& param, float value) {
+		if (param.getValue() != value)
+			param.setValue(value);
+	}
+
 	// Steps, clock level and the length/reverse switches with their CV toggles.
 	void readControls(Module& m) {
 		for (int i = 0; i < ids.longLength; i++)
@@ -53,12 +59,12 @@ struct StepTrack {
 		lengthState = m.params[ids.lengthParam].getValue() == 1.0f;
 		if (lengthCvTrigger.process(m.inputs[ids.lengthInput].getVoltage()))
 			lengthState = !lengthState;
-		m.params[ids.lengthParam].setValue(lengthState ? 1.0f : 0.0f);
+		setIfChanged(m.params[ids.lengthParam], lengthState ? 1.0f : 0.0f);
 
 		reverseState = m.params[ids.reverseParam].getValue() == 1.0f;
 		if (reverseCvTrigger.process(m.inputs[ids.reverseInput].getVoltage()))
 			reverseState = !reverseState;
-		m.params[ids.reverseParam].setValue(reverseState ? 1.0f : 0.0f);
+		setIfChanged(m.params[ids.reverseParam], reverseState ? 1.0f : 0.0f);
 	}
 
 	// Back to the first step (the last one when reversed), gate off.
@@ -253,6 +259,10 @@ struct TL_Seq4 : Module {
 	tl::ReseterMessage leftBuf[2];
 	tl::ReseterMessage rightBuf[2];
 
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
+
 	// Official Rack expander path: a TL_Reseter writes into this module's
 	// producer buffer and requests the flip, so its message is read here from
 	// the consumer buffer one frame later. Without a TL_Reseter on that side,
@@ -338,6 +348,7 @@ struct TL_Seq4 : Module {
 			LED_B1_LIGHT, STEP_B1_LED, MINILED_B1_LIGHT, 8, 16};
 		trackA.ids = idsA;
 		trackB.ids = idsB;
+		lightDivider.setDivision(LIGHT_DIVISION);
 
 		// Expander: assign message buffers for this module.
 		leftExpander.producerMessage  = &leftBuf[0];
@@ -350,8 +361,6 @@ struct TL_Seq4 : Module {
 	void process(const ProcessArgs& args) override {
 		trackA.readControls(*this);
 		trackB.readControls(*this);
-		trackA.writeStepLeds(*this);
-		trackB.writeStepLeds(*this);
 		readExpanderResets();
 
 		if (resetAPulse)
@@ -362,8 +371,12 @@ struct TL_Seq4 : Module {
 			trackB.reset();
 		outputs[OUT_2_OUTPUT].setVoltage(trackB.process(args.sampleTime));
 
-		trackA.writeRing(*this);
-		trackB.writeRing(*this);
+		if (lightDivider.process()) {
+			trackA.writeStepLeds(*this);
+			trackB.writeStepLeds(*this);
+			trackA.writeRing(*this);
+			trackB.writeRing(*this);
+		}
 	}
 };
 

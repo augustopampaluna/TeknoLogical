@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - TL-Mixes and TL-Treex share `tl::StereoChannelStrip` and `tl::StereoBus`; same output, bit for bit (#18).
 - One `tl::SegmentMeter<N>` for the meters of TL-Mixes, TL-Treex, TL-VuLR and TL-Shape, written at light rate (#20).
 - `tl::TriggerSource` for "trigger jack or button" (#21).
+- Lights are written every 32 samples instead of every sample in TL-Bass, TL-Bool, TL-Deck, TL-Drum5, TL-Mixes, TL-Odd5, TL-Pump, TL-Reseter, TL-Seq4 and TL-Treex. TL-Seq4 writes its Steps/Reverse switches only when they change (#25).
+- TL-Static generates only the noise colors in use (own output patched, or weighted into MIX). TL-Mixes, TL-Treex and TL-Static no longer check the sample rate every sample (#26).
 - TL-Bass CPU: filter coefficients at control rate (/16) from a smoothed knob + CV, only the active timbre's waveforms computed, and `tl::fastTanh` instead of `std::tanh`; also used by the shared ±5 V soft limiter (#24).
 - TL-Drum5: one `DrumVoice` per voice instead of a 19-argument function; Push and Link are switches in the context menu (#22).
 - TL-Seq4 tracks use `StepTrack`, TL-Odd5 rows use `CvStepRow`; TL-Reseter talks to TL-Seq4 through the standard Rack expander message flip (#19).
