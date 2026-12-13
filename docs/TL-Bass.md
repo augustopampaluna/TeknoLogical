@@ -41,6 +41,8 @@ If V/OCT is unplugged after being connected, the module retriggers and returns t
 - Default unpatched note is around C2, derived from 0 V = 440 Hz with an internal offset.
 - V/OCT input is clamped to +/-2 octaves.
 - Triggers do not reset oscillator phase, which keeps repeated bass hits slightly more natural.
+- Each trigger moves the level from where it is to the new note over a 2 ms S-curve, so a retrigger never cuts the previous note and the attack does not click.
+- The filter crossfades over 5 ms when it passes through the bypass point at the centre, so sweeping across 0 does not click. FILTER CV is smoothed (about 1 ms).
 
 ---
 
