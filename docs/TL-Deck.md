@@ -26,6 +26,8 @@ The module is intended for stems, loops, one-shots, texture beds, and live perfo
 - **Stop CV** - Rising edge stops playback (3 ms fade-out) and resets the playhead.
 - **Volume CV** - 0..10 V control that scales inside the maximum set by the Volume knob. Smoothed like the knob.
 
+On Play CV and Stop CV, a trigger fires when the voltage rises above 1 V; it must fall below 0.1 V before the next one. The Play and Stop buttons follow the same rule.
+
 ---
 
 ## Outputs

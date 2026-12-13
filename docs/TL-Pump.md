@@ -22,7 +22,7 @@ Instead of a traditional compressor with threshold and ratio controls, TL-Pump p
 ## 🔌 Inputs
 
 - **L / R** — Stereo audio input.  
-- **TRIG** — Trigger/gate input. A rising edge activates the selected envelope shape.
+- **TRIG** — Trigger/gate input. A rising edge activates the selected envelope shape. A trigger fires when the voltage rises above 1 V; it must fall below 0.1 V before the next one.
 
 ---
 

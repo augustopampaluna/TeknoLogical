@@ -3,6 +3,7 @@
 #include "rack.hpp"
 #include "tl/dsp/rt_handoff.hpp"
 #include "tl/dsp/dsp_utils.hpp"
+#include "tl/dsp/trigger_source.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -65,10 +66,8 @@ struct TL_Deck : Module {
 	// Playback position (0..1) published by the audio thread for the display.
 	std::atomic<float> displayPosition;
 
-	dsp::SchmittTrigger playButtonTrigger;
-	dsp::SchmittTrigger playCvTrigger;
-	dsp::SchmittTrigger stopButtonTrigger;
-	dsp::SchmittTrigger stopCvTrigger;
+	tl::TriggerSource playTrigger;  // Play CV or button
+	tl::TriggerSource stopTrigger;  // Stop CV or button
 
 	// Audio-thread state.
 	// Main voice: starts at frame 0, at full level, on the exact sample of the
@@ -266,10 +265,8 @@ struct TL_Deck : Module {
 		if (sample.update())
 			cutPlayback();
 
-		const bool playTrig = playButtonTrigger.process(params[LATCH_PLAY_PARAM].getValue())
-			|| playCvTrigger.process(inputs[CV_PLAY_INPUT].getVoltage());
-		const bool stopTrig = stopButtonTrigger.process(params[LATCH_STOP_PARAM].getValue())
-			|| stopCvTrigger.process(inputs[CV_STOP_INPUT].getVoltage());
+		const bool playTrig = playTrigger.process(inputs[CV_PLAY_INPUT].getVoltage(), params[LATCH_PLAY_PARAM].getValue());
+		const bool stopTrig = stopTrigger.process(inputs[CV_STOP_INPUT].getVoltage(), params[LATCH_STOP_PARAM].getValue());
 
 		if (playTrig)
 			startPlayback(args.sampleTime);

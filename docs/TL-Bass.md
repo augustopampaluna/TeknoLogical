@@ -21,7 +21,7 @@ The output is treated as normal Rack audio: nominal +/-5 V after DC blocking and
 
 ## Inputs
 
-- **TRIG** - Rising edge trigger input.
+- **TRIG** - Rising edge trigger input. A trigger fires when the voltage rises above 1 V; it must fall below 0.1 V before the next one.
 - **V/OCT** - 1 V/Oct input clamped to +/-2 octaves around the base note.
 - **FILTER CV** - Adds to the FILTER knob.
 - **DECAY CV** - Adds to the DECAY knob.

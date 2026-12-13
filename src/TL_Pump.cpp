@@ -2,6 +2,7 @@
 #include "tl/ui/panel.hpp"
 #include "tl/ui/sliders.hpp"
 #include "tl/dsp/pump_envelope.hpp"
+#include "tl/dsp/trigger_source.hpp"
 
 struct TL_Pump : Module {
 	enum ParamId {
@@ -33,8 +34,7 @@ struct TL_Pump : Module {
 
 	int shapeIndex = 0;
 	dsp::SchmittTrigger shapeTrig;
-	dsp::SchmittTrigger manualTrig;
-	dsp::SchmittTrigger inputTrig;
+	tl::TriggerSource trigger;  // jack or manual button
 	tl::PumpEnvelope envelope;
 	tl::OnePoleSmoother dryWetSmoother{1.f};
 
@@ -76,13 +76,7 @@ struct TL_Pump : Module {
 		if (shapeTrig.process(params[SHAPE_PARAM].getValue()))
 			shapeIndex = (shapeIndex + 1) & 3;
 
-		bool trig = false;
-		if (manualTrig.process(params[TRIGGER_MANUAL_PARAM].getValue()))
-			trig = true;
-		if (inputs[TRIGGER_INPUT].isConnected() && inputTrig.process(inputs[TRIGGER_INPUT].getVoltage()))
-			trig = true;
-
-		if (trig)
+		if (trigger.process(inputs[TRIGGER_INPUT].getVoltage(), params[TRIGGER_MANUAL_PARAM].getValue()))
 			envelope.trigger(shapeIndex);
 
 		float gain = envelope.process(shapeIndex, args.sampleTime);

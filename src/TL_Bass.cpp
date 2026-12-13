@@ -2,6 +2,7 @@
 #include "tl/ui/panel.hpp"
 #include "tl/dsp/dsp_utils.hpp"
 #include "tl/dsp/polyblep_osc.hpp"
+#include "tl/dsp/trigger_source.hpp"
 
 using namespace rack;
 
@@ -29,7 +30,7 @@ struct TL_Bass : Module {
 	enum LightId { BTN_TRIG_LIGHT, LIGHTS_LEN };
 
 	// --- DSP state (triggers, oscillator) ---
-	dsp::SchmittTrigger trigIn, trigBtn;
+	tl::TriggerSource trigger;  // jack or button
 	tl::PolyBLEPOsc osc;
 
 	// --- Envelopes / anti-click ---
@@ -95,15 +96,8 @@ struct TL_Bass : Module {
 	void process(const ProcessArgs& args) override {
 		const float sr = args.sampleRate;
 
-		// --- Trigger from jack and button (edge detection) ---
-		bool fired = false;
-		const bool trigConnected = inputs[TRIGGER_JACK_INPUT].isConnected();
-		if (trigConnected) {
-			// Conservative thresholds to avoid false retriggers
-			fired |= trigIn.process(inputs[TRIGGER_JACK_INPUT].getVoltage(), 0.1f, 1.f);
-		}
-		// Button uses similar thresholds (0..1 V)
-		fired |= trigBtn.process(params[BTN_TRIG_PARAM].getValue(), 0.1f, 1.f);
+		// --- Trigger from jack or button (rising edge, 0.1 / 1 V) ---
+		bool fired = trigger.process(inputs[TRIGGER_JACK_INPUT].getVoltage(), params[BTN_TRIG_PARAM].getValue());
 
 		// Retrigger on V/Oct unplug event (restore default note)
 		const bool voctNow = inputs[VOCT_JACK_INPUT].isConnected();

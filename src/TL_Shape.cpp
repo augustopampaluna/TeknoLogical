@@ -3,6 +3,7 @@
 #include "tl/ui/sliders.hpp"
 #include "tl/dsp/adsr_envelope.hpp"
 #include "tl/dsp/segment_meter.hpp"
+#include "tl/dsp/trigger_source.hpp"
 
 
 struct TL_Shape : Module {
@@ -51,6 +52,8 @@ struct TL_Shape : Module {
 	};
 
 	tl::ADSREnvelope envelope;
+	tl::TriggerSource trigger;  // gate from jack or button
+	bool gate = false;
 	// 7 evenly spaced segments showing the VCA level (0..1), not audio.
 	tl::SegmentMeter<7> levelMeter;
 
@@ -91,9 +94,9 @@ struct TL_Shape : Module {
 			);
 		}
 
-		const bool manualGate = params[TRIGGER_PARAM].getValue() > 0.5f;
-		const bool inputGate = inputs[TRIG_CV_INPUT].isConnected() && inputs[TRIG_CV_INPUT].getVoltage() >= 1.f;
-		const bool gate = manualGate || inputGate;
+		// Gate high at 1 V, low again below 0.1 V (jack or button).
+		trigger.process(inputs[TRIG_CV_INPUT].getVoltage(), params[TRIGGER_PARAM].getValue());
+		gate = trigger.isHigh();
 
 		float env = envelope.process(gate, args.sampleTime);
 		outputs[CV_OUT_OUTPUT].setVoltage(env * 10.f);
@@ -140,10 +143,6 @@ struct TL_Shape : Module {
 		const float level = inputs[CV_IN_INPUT].isConnected()
 			? clamp(inputs[CV_IN_INPUT].getVoltage() / 10.f, 0.f, 1.f)
 			: envelope.env;
-
-		const bool manualGate = params[TRIGGER_PARAM].getValue() > 0.5f;
-		const bool inputGate = inputs[TRIG_CV_INPUT].isConnected() && inputs[TRIG_CV_INPUT].getVoltage() >= 1.f;
-		const bool gate = manualGate || inputGate;
 
 		lights[TRIGGER_PARAM_LED].setBrightnessSmooth(gate ? 1.f : 0.f, deltaTime);
 

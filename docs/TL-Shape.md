@@ -26,7 +26,7 @@ The module is designed as a fast performance utility: one side generates the env
 
 ## Inputs
 
-- **TRIG** - Gate/trigger input. A rising edge starts the envelope; holding the gate keeps the envelope in the sustain stage.
+- **TRIG** - Gate/trigger input. A rising edge starts the envelope; holding the gate keeps the envelope in the sustain stage. The gate goes high above 1 V and low again below 0.1 V.
 - **CV** - VCA control input. Expected range is **0-10 V**. When patched, this CV controls the VCA gain before the **VOL** control.
 - **L / R** - Stereo audio inputs.
 
