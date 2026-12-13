@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "tl/ui/panel.hpp"
+#include "tl/dsp/segment_meter.hpp"
 
 struct TL_VULR : Module {
 	enum InputId {
@@ -46,52 +47,47 @@ struct TL_VULR : Module {
 		LIGHTS_LEN
 	};
 
-	// Fast attack peak with exponential release
-	float peakL = 0.f;
-	float peakR = 0.f;
-	float releaseCoeff = 0.9995f;
-
+	// 14 evenly spaced segments over 0..5 V (VCV audio nominal peak), peak
+	// follower with instant attack and ~300 ms release.
 	static constexpr int kSegments = 14;
-	static constexpr float kFullScaleV = 5.f; // VCV audio nominal peak (+/-5V), 10Vpp
+	static constexpr float kReleaseTime = 0.30f;
+	static constexpr int kLightDivision = 32;
+
+	tl::SegmentMeter<kSegments> meterL;
+	tl::SegmentMeter<kSegments> meterR;
+	dsp::ClockDivider lightDivider;
 
 	TL_VULR() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configInput(IN_L_INPUT, "L");
 		configInput(IN_R_INPUT, "R");
+
+		lightDivider.setDivision(kLightDivision);
+		setRelease(APP->engine->getSampleRate());
 	}
 
-	void onSampleRateChange() override {
-		// ~300ms release (optimized: one coeff, no extra filters)
-		const float releaseTimeS = 0.30f;
-		releaseCoeff = std::exp(-1.f / (releaseTimeS * APP->engine->getSampleRate()));
+	void setRelease(float sampleRate) {
+		meterL.setRelease(kReleaseTime, sampleRate);
+		meterR.setRelease(kReleaseTime, sampleRate);
+	}
+
+	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		setRelease(e.sampleRate);
 	}
 
 	void onReset() override {
-		peakL = 0.f;
-		peakR = 0.f;
+		meterL.reset();
+		meterR.reset();
 	}
 
 	void process(const ProcessArgs& args) override {
-		const float inL = inputs[IN_L_INPUT].getVoltage();
-		const float inR = inputs[IN_R_INPUT].getVoltage();
+		meterL.process(std::fabs(inputs[IN_L_INPUT].getVoltage()));
+		meterR.process(std::fabs(inputs[IN_R_INPUT].getVoltage()));
 
-		const float aL = std::fabs(inL);
-		const float aR = std::fabs(inR);
-
-		// Peak follower: immediate rise, exponential fall
-		peakL = (aL > peakL) ? aL : (peakL * releaseCoeff);
-		peakR = (aR > peakR) ? aR : (peakR * releaseCoeff);
-
-		const float levelL = clamp(peakL / kFullScaleV, 0.f, 1.f);
-		const float levelR = clamp(peakR / kFullScaleV, 0.f, 1.f);
-
-		// Light i is on if level >= i/kSegments
-		for (int i = 1; i <= kSegments; ++i) {
-			const float t = (float)i / (float)kSegments;
-			const int base = (i - 1) * 2;
-
-			lights[base + 0].setBrightness(levelL >= t ? 1.f : 0.f);
-			lights[base + 1].setBrightness(levelR >= t ? 1.f : 0.f);
+		// Lights are interleaved L/R: (segment - 1) * 2 + channel.
+		if (lightDivider.process()) {
+			meterL.write(lights, LED_L_1_LIGHT, 2);
+			meterR.write(lights, LED_R_1_LIGHT, 2);
 		}
 	}
 };

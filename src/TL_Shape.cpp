@@ -2,6 +2,7 @@
 #include "tl/ui/panel.hpp"
 #include "tl/ui/sliders.hpp"
 #include "tl/dsp/adsr_envelope.hpp"
+#include "tl/dsp/segment_meter.hpp"
 
 
 struct TL_Shape : Module {
@@ -50,6 +51,8 @@ struct TL_Shape : Module {
 	};
 
 	tl::ADSREnvelope envelope;
+	// 7 evenly spaced segments showing the VCA level (0..1), not audio.
+	tl::SegmentMeter<7> levelMeter;
 
 	dsp::ClockDivider controlDivider;
 	dsp::ClockDivider lightDivider;
@@ -75,6 +78,7 @@ struct TL_Shape : Module {
 
 		controlDivider.setDivision(64);
 		lightDivider.setDivision(512);
+		levelMeter.fullScale = 1.f;
 	}
 
 	void processEnvelope(const ProcessArgs& args) {
@@ -143,13 +147,9 @@ struct TL_Shape : Module {
 
 		lights[TRIGGER_PARAM_LED].setBrightnessSmooth(gate ? 1.f : 0.f, deltaTime);
 
-		for (int i = 0; i < 7; i++) {
-			const float threshold = (float) (i + 1) / 7.f;
-			const float brightness = level >= threshold ? 1.f : 0.f;
-
-			lights[L_LED_1_LIGHT + i * 2].setBrightnessSmooth(brightness, deltaTime);
-			lights[R_LED_1_LIGHT + i * 2].setBrightnessSmooth(brightness, deltaTime);
-		}
+		levelMeter.setLevel(level);
+		levelMeter.writeSmooth(lights, L_LED_1_LIGHT, 2, deltaTime);
+		levelMeter.writeSmooth(lights, R_LED_1_LIGHT, 2, deltaTime);
 	}
 
 	void process(const ProcessArgs& args) override {

@@ -7,6 +7,7 @@
 #include <cmath>
 #include "tl/dsp/dsp_utils.hpp"
 #include "tl/dsp/stereo_mixer_utils.hpp"
+#include "tl/dsp/segment_meter.hpp"
 
 using namespace rack;
 
@@ -41,17 +42,17 @@ struct TL_Mixes : Module {
 	};
 
 	static constexpr int CH = 7;
+	// Post-limiter VU: 5 segments at fixed fractions of 5 V. Fast release
+	// (~1.1 ms) towards the signal level, the same as the former per-sample
+	// 0.98 decay at 44.1 kHz.
+	static constexpr float VU_RELEASE = 0.00112f;
+	static constexpr int LIGHT_DIVISION = 32;
 
-	// Per-channel high-pass (first-order) for the CUT switch.
-	tl::HP1 hpL[CH];
-	tl::HP1 hpR[CH];
-
-	// Pan/balance caches when no CV is present (avoid per-sample trig).
-	tl::PanCache panCache[CH];
-
-	// Metering and sample-rate tracking.
-	tl::VuMeter5 vuL;
-	tl::VuMeter5 vuR;
+	tl::StereoChannelStrip strips[CH];
+	tl::StereoBus bus;
+	tl::SegmentMeter<5> vuL;
+	tl::SegmentMeter<5> vuR;
+	dsp::ClockDivider lightDivider;
 	float sampleRate = 44100.f;
 
 	// Fixed CUT frequency.
@@ -78,13 +79,26 @@ struct TL_Mixes : Module {
 
 		configOutput(OUT_L_OUTPUT, "Left");
 		configOutput(OUT_R_OUTPUT, "Right");
+
+		static const float vuThresholds[5] = {0.05f, 0.12f, 0.25f, 0.50f, 0.90f};
+		vuL.setThresholds(vuThresholds);
+		vuR.setThresholds(vuThresholds);
+		setupSampleRate(sampleRate);
+		lightDivider.setDivision(LIGHT_DIVISION);
+	}
+
+	void setupSampleRate(float sr) {
+		sampleRate = sr;
+		for (int c = 0; c < CH; ++c)
+			strips[c].setSampleRate(sr, cutHz);
+		vuL.setRelease(VU_RELEASE, sr, true);
+		vuR.setRelease(VU_RELEASE, sr, true);
 	}
 
 	// Rebuild HP filters on SR change.
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
 		Module::onSampleRateChange(e);
-		sampleRate = e.sampleRate;
-		for (int i = 0; i < CH; ++i) { hpL[i].setCutoff(cutHz, sampleRate); hpR[i].setCutoff(cutHz, sampleRate); }
+		setupSampleRate(e.sampleRate);
 	}
 
 	// Reset runtime state and caches.
@@ -92,122 +106,33 @@ struct TL_Mixes : Module {
 		Module::onReset(e);
 		vuL.reset();
 		vuR.reset();
-		for (int i = 0; i < CH; ++i) {
-			hpL[i].reset(); hpR[i].reset();
-			panCache[i].reset();
-		}
+		for (int c = 0; c < CH; ++c)
+			strips[c].reset();
 	}
 
-	// Update cached pan/balance gains when knob changes and no CV is connected.
-	inline void updatePanCachesIfNeeded(int c, float panKnob, bool panCvConnected) {
-		panCache[c].update(panKnob, panCvConnected);
-	}
-
-	// Audio/MIDI process: per-channel mixing, CUT, pan/balance, master and VU.
+	// Per-channel mixing (see tl::StereoChannelStrip), master, limiter and VU.
 	void process(const ProcessArgs& args) override {
 		// Keep HP filters aligned with SR if engine changes it on the fly.
-		if (args.sampleRate != sampleRate) {
-			sampleRate = args.sampleRate;
-			for (int i = 0; i < CH; ++i) { hpL[i].setCutoff(cutHz, sampleRate); hpR[i].setCutoff(cutHz, sampleRate); }
+		if (args.sampleRate != sampleRate)
+			setupSampleRate(args.sampleRate);
+
+		bus.clear();
+		tl::mixStereoChannels(*this, strips, bus);
+
+		// Master gain (pre-limiter), soft limiter to ±5 V nominal.
+		const float master = clamp(params[MASTER_PARAM].getValue() / 100.f, 0.f, 1.f);
+		float outL = 0.f;
+		float outR = 0.f;
+		bus.output(master, outL, outR);
+
+		// Post-limiter VU.
+		vuL.process(std::fabs(outL));
+		vuR.process(std::fabs(outR));
+		if (lightDivider.process()) {
+			vuL.write(lights, L_VU_1_LIGHT);
+			vuR.write(lights, R_VU_1_LIGHT);
 		}
 
-		float mixL = 0.f, mixR = 0.f;
-
-		// Global SOLO detection (any channel soloed).
-		bool anySolo = false;
-		for (int c = 0; c < CH; ++c) anySolo |= (params[SOLO_1_PARAM + c].getValue() > 0.5f);
-
-		for (int c = 0; c < CH; ++c) {
-			// Per-channel states (CUT/MUTE/SOLO) + indicator LEDs.
-			bool cut  = params[CUT_1_PARAM  + c].getValue() > 0.5f;
-			bool mute = params[MUTE_1_PARAM + c].getValue() > 0.5f;
-			bool solo = params[SOLO_1_PARAM + c].getValue() > 0.5f;
-
-			lights[LED_1_LIGHT + c].setBrightness(cut  ? 1.f : 0.f);
-			lights[MUTE_1_LED + c].setBrightness(mute ? 1.f : 0.f);
-			lights[SOLO_1_LED + c].setBrightness(solo ? 1.f : 0.f);
-
-			// Solo/mute gating.
-			if (mute || (anySolo && !solo)) continue;
-
-			// Input wiring (mono if only one side connected).
-			bool lConn = inputs[L_IN_1_INPUT + c].isConnected();
-			bool rConn = inputs[R_IN_1_INPUT + c].isConnected();
-			// Early-out for completely empty channels.
-			if (!lConn && !rConn) continue;
-
-			float inL = lConn ? inputs[L_IN_1_INPUT + c].getVoltage() : 0.f;
-			float inR = rConn ? inputs[R_IN_1_INPUT + c].getVoltage() : 0.f;
-
-			// Mono fold-down if only one side is present.
-			bool stereo = (lConn && rConn);
-			if (!stereo) {
-				float mono = lConn ? inL : inR;
-				inL = mono; inR = mono;
-			}
-
-			// Per-side CUT (HP) if enabled.
-			if (cut) {
-				inL = hpL[c].process(inL);
-				inR = hpR[c].process(inR);
-			}
-
-			// Volume (knob as max, CV scales 0..1).
-			float vol = tl::resolveVolume01(
-				params[VOL_1_PARAM + c].getValue(),
-				inputs[VOL_IN_1_INPUT + c].isConnected(),
-				inputs[VOL_IN_1_INPUT + c].getVoltage()
-			);
-			inL *= vol; inR *= vol;
-
-			// Pan (CV overrides knob) + caches when no CV.
-			bool panCv = inputs[PAN_IN_1_INPUT + c].isConnected();
-			float panVal = panCv
-				? tl::resolvePanMinus1to1(0.f, true, inputs[PAN_IN_1_INPUT + c].getVoltage())
-				: params[PAN_1_PARAM + c].getValue();
-
-			updatePanCachesIfNeeded(c, panVal, panCv);
-
-			if (stereo) {
-				// Stereo balance (equal-power).
-				if (panCv) {
-					float g = tl::equalPowerAttenuation(panVal);
-					if (panVal > 0.f) inL *= g;
-					else if (panVal < 0.f) inR *= g;
-				} else {
-					if (panVal > 0.f) inL *= panCache[c].balanceAttenuation;
-					else if (panVal < 0.f) inR *= panCache[c].balanceAttenuation;
-				}
-				mixL += inL; mixR += inR;
-			}
-			else {
-				// Mono -> stereo pan (equal-power).
-				float mono = 0.5f * (inL + inR);
-				if (panCv) {
-					float gl, gr; tl::equalPowerGains(panVal, gl, gr);
-					mixL += mono * gl; mixR += mono * gr;
-				} else {
-					mixL += mono * panCache[c].monoLeft; mixR += mono * panCache[c].monoRight;
-				}
-			}
-		}
-
-		// Master gain (pre-limiter).
-		float master = clamp(params[MASTER_PARAM].getValue() / 100.f, 0.f, 1.f);
-		mixL *= master; mixR *= master;
-
-		// Soft limiter to ±5 V nominal.
-		float outL = tl::softLimit5V(mixL);
-		float outR = tl::softLimit5V(mixR);
-
-		// Post-limiter VU (simple attack/decay ballistics).
-		float absL = std::fabs(outL), absR = std::fabs(outR);
-		vuL.process(absL);
-		vuR.process(absR);
-		vuL.write(lights, L_VU_1_LIGHT);
-		vuR.write(lights, R_VU_1_LIGHT);
-
-		// Outputs (post-limiter).
 		outputs[OUT_L_OUTPUT].setVoltage(outL);
 		outputs[OUT_R_OUTPUT].setVoltage(outR);
 	}

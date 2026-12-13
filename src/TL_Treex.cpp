@@ -2,6 +2,7 @@
 #include "tl/ui/panel.hpp"
 #include "tl/dsp/dsp_utils.hpp"
 #include "tl/dsp/stereo_mixer_utils.hpp"
+#include "tl/dsp/segment_meter.hpp"
 
 #include <algorithm>
 #include <array>
@@ -75,16 +76,20 @@ struct TL_Treex : Module {
 	};
 
 	static constexpr int CH = 3;
+	// Post-limiter VU: 5 segments at fixed fractions of 5 V. Fast release
+	// (~1.1 ms) towards the signal level, the same as the former per-sample
+	// 0.98 decay at 44.1 kHz.
+	static constexpr float VU_RELEASE = 0.00112f;
+	static constexpr int LIGHT_DIVISION = 32;
 
-	tl::HP1 hpL[CH];
-	tl::HP1 hpR[CH];
-
-	tl::PanCache panCache[CH];
+	tl::StereoChannelStrip strips[CH];
+	tl::StereoBus bus;
+	tl::SegmentMeter<5> vuL;
+	tl::SegmentMeter<5> vuR;
+	dsp::ClockDivider lightDivider;
 
 	float cutHz = 180.f;
 	float sampleRate = 44100.f;
-	tl::VuMeter5 vuL;
-	tl::VuMeter5 vuR;
 
 	TL_Treex() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -102,156 +107,58 @@ struct TL_Treex : Module {
 			configInput(R_IN_1_INPUT + c, "R audio");
 			configInput(VOL_IN_1_INPUT + c, "Vol CV");
 			configInput(PAN_IN_1_INPUT + c, "Pan CV");
-
-			hpL[c].setCutoff(cutHz, sampleRate);
-			hpR[c].setCutoff(cutHz, sampleRate);
 		}
 
 		configOutput(OUT_L_OUTPUT, "Left");
 		configOutput(OUT_R_OUTPUT, "Right");
 
+		static const float vuThresholds[5] = {0.05f, 0.12f, 0.25f, 0.50f, 0.90f};
+		vuL.setThresholds(vuThresholds);
+		vuR.setThresholds(vuThresholds);
+		setupSampleRate(sampleRate);
+		lightDivider.setDivision(LIGHT_DIVISION);
+
 		onReset();
 	}
 
-	void onSampleRateChange(const SampleRateChangeEvent& e) override {
-		sampleRate = e.sampleRate;
+	void setupSampleRate(float sr) {
+		sampleRate = sr;
+		for (int c = 0; c < CH; ++c)
+			strips[c].setSampleRate(sr, cutHz);
+		vuL.setRelease(VU_RELEASE, sr, true);
+		vuR.setRelease(VU_RELEASE, sr, true);
+	}
 
-		for (int c = 0; c < CH; ++c) {
-			hpL[c].setCutoff(cutHz, sampleRate);
-			hpR[c].setCutoff(cutHz, sampleRate);
-		}
+	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		setupSampleRate(e.sampleRate);
 	}
 
 	void onReset() override {
 		vuL.reset();
 		vuR.reset();
 
-		for (int c = 0; c < CH; ++c) {
-			hpL[c].reset();
-			hpR[c].reset();
-			panCache[c].reset();
-		}
-	}
-
-	inline void updatePanCache(int c, float panKnob, bool panCvConnected) {
-		panCache[c].update(panKnob, panCvConnected);
-	}
-
-	void process(const ProcessArgs& args) override {
-		if (args.sampleRate != sampleRate) {
-			sampleRate = args.sampleRate;
-
-			for (int c = 0; c < CH; ++c) {
-				hpL[c].setCutoff(cutHz, sampleRate);
-				hpR[c].setCutoff(cutHz, sampleRate);
-			}
-		}
-
-		float mixL = 0.f;
-		float mixR = 0.f;
-
-		bool anySolo = false;
 		for (int c = 0; c < CH; ++c)
-			anySolo |= params[SOLO_1_PARAM + c].getValue() > 0.5f;
+			strips[c].reset();
+	}
 
-		for (int c = 0; c < CH; ++c) {
-			bool cut = params[CUT_1_PARAM + c].getValue() > 0.5f;
-			bool mute = params[MUTE_1_PARAM + c].getValue() > 0.5f;
-			bool solo = params[SOLO_1_PARAM + c].getValue() > 0.5f;
+	// Per-channel mixing (see tl::StereoChannelStrip), limiter and VU. No master.
+	void process(const ProcessArgs& args) override {
+		if (args.sampleRate != sampleRate)
+			setupSampleRate(args.sampleRate);
 
-			lights[LED_1_LIGHT + c].setBrightness(cut ? 1.f : 0.f);
-			lights[MUTE_1_LED + c].setBrightness(mute ? 1.f : 0.f);
-			lights[SOLO_1_LED + c].setBrightness(solo ? 1.f : 0.f);
+		bus.clear();
+		tl::mixStereoChannels(*this, strips, bus);
 
-			if (mute || (anySolo && !solo))
-				continue;
+		float outL = 0.f;
+		float outR = 0.f;
+		bus.output(1.f, outL, outR);
 
-			bool lConnected = inputs[L_IN_1_INPUT + c].isConnected();
-			bool rConnected = inputs[R_IN_1_INPUT + c].isConnected();
-
-			if (!lConnected && !rConnected)
-				continue;
-
-			float inL = lConnected ? inputs[L_IN_1_INPUT + c].getVoltage() : 0.f;
-			float inR = rConnected ? inputs[R_IN_1_INPUT + c].getVoltage() : 0.f;
-
-			bool stereo = lConnected && rConnected;
-
-			if (!stereo) {
-				float mono = lConnected ? inL : inR;
-				inL = mono;
-				inR = mono;
-			}
-
-			if (cut) {
-				inL = hpL[c].process(inL);
-				inR = hpR[c].process(inR);
-			}
-
-			float vol = tl::resolveVolume01(
-				params[VOL_1_PARAM + c].getValue(),
-				inputs[VOL_IN_1_INPUT + c].isConnected(),
-				inputs[VOL_IN_1_INPUT + c].getVoltage()
-			);
-
-			inL *= vol;
-			inR *= vol;
-
-			bool panCvConnected = inputs[PAN_IN_1_INPUT + c].isConnected();
-
-			float pan = panCvConnected
-				? tl::resolvePanMinus1to1(0.f, true, inputs[PAN_IN_1_INPUT + c].getVoltage())
-				: params[PAN_1_PARAM + c].getValue();
-
-			updatePanCache(c, pan, panCvConnected);
-
-			if (stereo) {
-				if (panCvConnected) {
-					float g = tl::equalPowerAttenuation(pan);
-
-					if (pan > 0.f)
-						inL *= g;
-					else if (pan < 0.f)
-						inR *= g;
-				}
-				else {
-					if (pan > 0.f)
-						inL *= panCache[c].balanceAttenuation;
-					else if (pan < 0.f)
-						inR *= panCache[c].balanceAttenuation;
-				}
-
-				mixL += inL;
-				mixR += inR;
-			}
-			else {
-				float mono = 0.5f * (inL + inR);
-
-				if (panCvConnected) {
-					float gl = 0.f;
-					float gr = 0.f;
-					tl::equalPowerGains(pan, gl, gr);
-
-					mixL += mono * gl;
-					mixR += mono * gr;
-				}
-				else {
-					mixL += mono * panCache[c].monoLeft;
-					mixR += mono * panCache[c].monoRight;
-				}
-			}
+		vuL.process(std::fabs(outL));
+		vuR.process(std::fabs(outR));
+		if (lightDivider.process()) {
+			vuL.write(lights, L_VU_1_LIGHT);
+			vuR.write(lights, R_VU_1_LIGHT);
 		}
-
-		float outL = tl::softLimit5V(mixL);
-		float outR = tl::softLimit5V(mixR);
-
-		float absL = std::fabs(outL);
-		float absR = std::fabs(outR);
-
-		vuL.process(absL);
-		vuR.process(absR);
-		vuL.write(lights, L_VU_1_LIGHT);
-		vuR.write(lights, R_VU_1_LIGHT);
 
 		outputs[OUT_L_OUTPUT].setVoltage(outL);
 		outputs[OUT_R_OUTPUT].setVoltage(outR);
