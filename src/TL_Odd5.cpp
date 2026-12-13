@@ -1,4 +1,5 @@
 #include "plugin.hpp"
+#include "tl/ui/panel.hpp"
 
 
 struct TL_Odd5 : Module {
@@ -168,10 +169,7 @@ struct TL_Odd5Widget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Odd5.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		addParam(createParamCentered<Rogan1PWhite>(mm2px(Vec(10.15, 15.19)), module, TL_Odd5::SPREAD_PARAM));
 		addParam(createParamCentered<NKK>(mm2px(Vec(50.629, 15.184)), module, TL_Odd5::RANDOM_PARAM));

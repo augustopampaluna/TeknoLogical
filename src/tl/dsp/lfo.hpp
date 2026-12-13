@@ -2,7 +2,7 @@
 
 #include "dsp_utils.hpp"
 
-namespace TeknoDSP {
+namespace tl {
 
 enum class LfoWave {
 	Sine = 0,
@@ -35,4 +35,4 @@ inline float evalLfoWave(int waveType, float phase01) {
 	}
 }
 
-}
+}  // namespace tl

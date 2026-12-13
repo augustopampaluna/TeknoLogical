@@ -1,6 +1,7 @@
 #include "plugin.hpp"
-#include "ui/sliders.hpp"
-#include "dsp/pump_envelope.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/sliders.hpp"
+#include "tl/dsp/pump_envelope.hpp"
 
 struct TL_Pump : Module {
 	enum ParamId {
@@ -34,8 +35,8 @@ struct TL_Pump : Module {
 	dsp::SchmittTrigger shapeTrig;
 	dsp::SchmittTrigger manualTrig;
 	dsp::SchmittTrigger inputTrig;
-	TeknoDSP::PumpEnvelope envelope;
-	DSPUtils::OnePoleSmoother dryWetSmoother{1.f};
+	tl::PumpEnvelope envelope;
+	tl::OnePoleSmoother dryWetSmoother{1.f};
 
 	TL_Pump() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -116,14 +117,11 @@ struct TL_PumpWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Pump.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		addParam(createLightParamCentered<VCVLightButton<LargeSimpleLight<WhiteLight>>>(mm2px(Vec(5.724, 31.038)), module, TL_Pump::SHAPE_PARAM, TL_Pump::SHAPE_LED));
 		addParam(createLightParamCentered<VCVLightButton<LargeSimpleLight<WhiteLight>>>(mm2px(Vec(24.749, 31.072)), module, TL_Pump::TRIGGER_MANUAL_PARAM, TL_Pump::TRIGGER_MANUAL_LED));
-		addParam(createParamCentered<SmallHSliderBool>(mm2px(Vec(15.097, 110.059)), module, TL_Pump::DRYWET_PARAM));
+		addParam(createParamCentered<tl::ui::SmallHSliderBool>(mm2px(Vec(15.097, 110.059)), module, TL_Pump::DRYWET_PARAM));
 
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(15.096, 25.578)), module, TL_Pump::TRIGGER_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(8.415, 81.202)), module, TL_Pump::IN_L_INPUT));

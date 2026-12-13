@@ -1,6 +1,7 @@
 #include "plugin.hpp"
-#include "ui/sliders.hpp"
-#include "dsp/lfo.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/sliders.hpp"
+#include "tl/dsp/lfo.hpp"
 
 struct TL_LowF : Module {
 	enum ParamId {
@@ -167,7 +168,7 @@ struct TL_LowF : Module {
 			float p = phase * mults[i] + phaseOffsets[i];
 			p -= (int) p;
 
-			float wave = TeknoDSP::evalLfoWave(waves[i], p);     // [-1, 1]
+			float wave = tl::evalLfoWave(waves[i], p);     // [-1, 1]
 			float out = wave * amplitude;           // bipolar, peak = amplitude
 
 			outputs[outputIds[i]].setVoltage(out);
@@ -187,10 +188,7 @@ struct TL_LowFWidget : ModuleWidget {
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_LowF.svg")));
 
 		// Screws
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// General controls
 		addParam(createParamCentered<Rogan1PSWhite>(mm2px(Vec(11.207, 25.205)), module, TL_LowF::AMP_KNOB_PARAM));
@@ -200,16 +198,16 @@ struct TL_LowFWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(36.313, 43.657)), module, TL_LowF::FREQ_CV_INPUT));
 
 		// Multipliers
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(8.188, 78.412)), module, TL_LowF::MULTIPLO1_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(37.613, 78.436)), module, TL_LowF::MULTIPLO2_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(8.179, 109.092)), module, TL_LowF::MULTIPLO3_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(37.594, 109.159)), module, TL_LowF::MULTIPLO4_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(8.188, 78.412)), module, TL_LowF::MULTIPLO1_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(37.613, 78.436)), module, TL_LowF::MULTIPLO2_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(8.179, 109.092)), module, TL_LowF::MULTIPLO3_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(37.594, 109.159)), module, TL_LowF::MULTIPLO4_PARAM));
 		
 		// Waves
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(16.121, 76.85)), module, TL_LowF::ONDA1_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(29.661, 76.8)), module, TL_LowF::ONDA2_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(16.124, 107.551)), module, TL_LowF::ONDA3_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(29.651, 107.487)), module, TL_LowF::ONDA4_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(16.121, 76.85)), module, TL_LowF::ONDA1_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(29.661, 76.8)), module, TL_LowF::ONDA2_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(16.124, 107.551)), module, TL_LowF::ONDA3_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(29.651, 107.487)), module, TL_LowF::ONDA4_PARAM));
 		
 		// Outputs
 		addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(10.242, 61.627)), module, TL_LowF::OUT1_OUTPUT));

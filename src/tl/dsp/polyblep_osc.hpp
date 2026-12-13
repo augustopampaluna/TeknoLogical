@@ -2,7 +2,7 @@
 
 #include "dsp_utils.hpp"
 
-namespace TeknoDSP {
+namespace tl {
 
 struct PolyBLEPOsc {
 	float phase = 0.f;
@@ -80,4 +80,4 @@ struct PolyBLEPOsc {
 	}
 };
 
-}
+}  // namespace tl

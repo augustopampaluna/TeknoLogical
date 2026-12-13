@@ -2,7 +2,7 @@
 
 #include "dsp_utils.hpp"
 
-namespace TeknoDSP {
+namespace tl {
 
 struct PanCache {
 	float lastPanKnob = 0.f;
@@ -23,10 +23,10 @@ struct PanCache {
 		if (panCvConnected)
 			return;
 
-		if (!valid || DSPUtils::changedEnough(panKnob, lastPanKnob)) {
+		if (!valid || changedEnough(panKnob, lastPanKnob)) {
 			lastPanKnob = panKnob;
-			DSPUtils::equalPowerGains(panKnob, monoLeft, monoRight);
-			balanceAttenuation = DSPUtils::equalPowerAttenuation(panKnob);
+			equalPowerGains(panKnob, monoLeft, monoRight);
+			balanceAttenuation = equalPowerAttenuation(panKnob);
 			valid = true;
 		}
 	}
@@ -53,4 +53,4 @@ struct VuMeter5 {
 	}
 };
 
-}
+}  // namespace tl

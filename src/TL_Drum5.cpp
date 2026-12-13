@@ -1,9 +1,9 @@
 #include <tuple>
 #include "plugin.hpp"
+#include "tl/ui/panel.hpp"
 #include "rack.hpp"
-#include "dsp/filter.hpp"
-#include "dsp/dsp_utils.hpp"
-#include "dsp/sample_player.hpp"
+#include "tl/dsp/dsp_utils.hpp"
+#include "tl/dsp/sample_player.hpp"
 #include "../res/samples/kick.h"
 #include "../res/samples/snare.h"
 #include "../res/samples/clap.h"
@@ -78,12 +78,12 @@ struct TL_Drum5 : Module {
 // --------------------   Set initial values  ------------------------------------
     dsp::SchmittTrigger trigKick, trigClap, trigSnare, trigClosedHat, trigOpenHat;
 
-	TeknoDSP::Int16SampleVoice kick, clap, snare, closedHat, openHat;
-	DSPUtils::CachedLowPass kickLowFilter, clapLowFilter, snareLowFilter, closedHatLowFilter, openHatLowFilter;
-	DSPUtils::CachedHighPass kickHighFilter, clapHighFilter, snareHighFilter, closedHatHighFilter, openHatHighFilter;
+	tl::Int16SampleVoice kick, clap, snare, closedHat, openHat;
+	tl::CachedLowPass kickLowFilter, clapLowFilter, snareLowFilter, closedHatLowFilter, openHatLowFilter;
+	tl::CachedHighPass kickHighFilter, clapHighFilter, snareHighFilter, closedHatHighFilter, openHatHighFilter;
 
 
-	DSPUtils::DecayEnvelope kickEnvelope, clapEnvelope, snareEnvelope, closedHatEnvelope, openHatEnvelope;
+	tl::DecayEnvelope kickEnvelope, clapEnvelope, snareEnvelope, closedHatEnvelope, openHatEnvelope;
 
 // --------------------   Config module  -----------------------------------------
 	TL_Drum5() {
@@ -154,8 +154,8 @@ struct TL_Drum5 : Module {
 
 	// Process per channel.
 	std::tuple<float, float> processChannel(int trigger_in, int vol_in, int push_in, int filter_in, int decay_in, 
-										int link_in, dsp::SchmittTrigger& schmittTrig, TeknoDSP::Int16SampleVoice& voice, DSPUtils::DecayEnvelope& envelope,
-										float sampleRate, DSPUtils::CachedLowPass& lowFilter, DSPUtils::CachedHighPass& highFilter, 
+										int link_in, dsp::SchmittTrigger& schmittTrig, tl::Int16SampleVoice& voice, tl::DecayEnvelope& envelope,
+										float sampleRate, tl::CachedLowPass& lowFilter, tl::CachedHighPass& highFilter, 
 										int individual_out, int led_out, int pan_in, float mixLeft, float mixRight, 
 										const int16_t* sample_data, int sample_len) {		
 		// Get input values.
@@ -175,17 +175,17 @@ struct TL_Drum5 : Module {
 		float sample = voice.step();
 		sample *= envelope.process(); 
 		
-		sample = DSPUtils::applyBoost(sample, push);
+		sample = tl::applyBoost(sample, push);
 		sample = lowFilter.process(sample, filter, sampleRate);
 		sample = highFilter.process(sample, filter, sampleRate);
-		sample = DSPUtils::applyVolume(sample, volume);		
+		sample = tl::applyVolume(sample, volume);		
 		
 		outputs[individual_out].setVoltage(sample * 5.f);
 		lights[led_out].setBrightness(std::fabs(sample));
 		if (link == 0.f) 
 		{
 			float masterLeft, masterRight;
-			DSPUtils::applyPan(sample, pan, masterLeft, masterRight);
+			tl::applyPan(sample, pan, masterLeft, masterRight);
 			mixLeft += masterLeft;
 			mixRight += masterRight;
 		}
@@ -228,8 +228,8 @@ struct TL_Drum5 : Module {
 			LED_OH_LIGHT, PAN_OH_PARAM, mixLeft, mixRight, openhat_sample, openhat_sample_len);
 
         // Stereo Outs, rescaled and soft-limited to +/-5 V audio levels.
-		outputs[OUT_L_OUTPUT].setVoltage(DSPUtils::softLimit5V(mixLeft * 5.f));
-		outputs[OUT_R_OUTPUT].setVoltage(DSPUtils::softLimit5V(mixRight * 5.f));
+		outputs[OUT_L_OUTPUT].setVoltage(tl::softLimit5V(mixLeft * 5.f));
+		outputs[OUT_R_OUTPUT].setVoltage(tl::softLimit5V(mixRight * 5.f));
 
 	}
 };
@@ -241,10 +241,7 @@ struct TL_Drum5Widget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Drum5.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// PUSH.
 		addParam(createParamCentered<NKK>(mm2px(Vec(105.35, 34.874)), module, TL_Drum5::PUSH_CL_PARAM));

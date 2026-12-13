@@ -1,5 +1,6 @@
 #include "plugin.hpp"
-#include "ui/sliders.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/sliders.hpp"
 
 
 struct TL_Bool : Module {
@@ -136,13 +137,10 @@ struct TL_BoolWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Bool.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 
-		addParam(createParamCentered<SmallHSliderBool>(mm2px(Vec(15.1, 98.464 + 11.113)), module, TL_Bool::PROBABILITY_PARAM));
+		addParam(createParamCentered<tl::ui::SmallHSliderBool>(mm2px(Vec(15.1, 98.464 + 11.113)), module, TL_Bool::PROBABILITY_PARAM));
 
 		addParam(createParamCentered<NKK>(mm2px(Vec(7.592, 16.478 + 11.113)), module, TL_Bool::TEST_A_PARAM));
 		addParam(createParamCentered<NKK>(mm2px(Vec(22.657, 16.505 + 11.113)), module, TL_Bool::TEST_B_PARAM));

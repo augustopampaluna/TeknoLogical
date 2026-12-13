@@ -1,4 +1,5 @@
 #include "plugin.hpp"
+#include "tl/ui/panel.hpp"
 
 struct TL_VULR : Module {
 	enum InputId {
@@ -100,10 +101,7 @@ struct TL_VULRWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_VULR.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(5.116, 99.129)), module, TL_VULR::IN_L_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.226, 107.559)), module, TL_VULR::IN_R_INPUT));

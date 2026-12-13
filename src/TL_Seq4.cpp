@@ -1,5 +1,6 @@
 #include "plugin.hpp"
-#include "expanders/reseter_message.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/expanders/reseter_message.hpp"
 
 
 extern Model* modelTL_Reseter;
@@ -191,8 +192,8 @@ struct TL_Seq4 : Module {
     bool resetAPulse = false;
     bool resetBPulse = false;
 
-	ReseterMessage leftBuf[2];
-	ReseterMessage rightBuf[2];
+	tl::ReseterMessage leftBuf[2];
+	tl::ReseterMessage rightBuf[2];
 
 	// Read expander messages from left/right neighbors and convert to 1-frame pulses.
 	inline void readExpanderResets() {
@@ -200,33 +201,33 @@ struct TL_Seq4 : Module {
 
 		// Read producer messages directly (ensures catching pulses even if flips are desynced).
 		if (leftExpander.module && leftExpander.module->model == modelTL_Reseter) {
-			auto* p = (ReseterMessage*) leftExpander.module->rightExpander.producerMessage;
+			auto* p = (tl::ReseterMessage*) leftExpander.module->rightExpander.producerMessage;
 			if (p) { a |= p->aGate; b |= p->bGate; }
 		}
 		if (rightExpander.module && rightExpander.module->model == modelTL_Reseter) {
-			auto* p = (ReseterMessage*) rightExpander.module->leftExpander.producerMessage;
+			auto* p = (tl::ReseterMessage*) rightExpander.module->leftExpander.producerMessage;
 			if (p) { a |= p->aGate; b |= p->bGate; }
 		}
 
 		// Also read my consumer messages and request a flip (official expander path).
 		if (leftExpander.module && leftExpander.module->model == modelTL_Reseter) {
-			auto* c = (ReseterMessage*) leftExpander.consumerMessage;
+			auto* c = (tl::ReseterMessage*) leftExpander.consumerMessage;
 			a |= c->aGate;
 			b |= c->bGate;
 			leftExpander.requestMessageFlip();
 		} else {
-			((ReseterMessage*) leftExpander.consumerMessage)->aGate = false;
-			((ReseterMessage*) leftExpander.consumerMessage)->bGate = false;
+			((tl::ReseterMessage*) leftExpander.consumerMessage)->aGate = false;
+			((tl::ReseterMessage*) leftExpander.consumerMessage)->bGate = false;
 		}
 
 		if (rightExpander.module && rightExpander.module->model == modelTL_Reseter) {
-			auto* c = (ReseterMessage*) rightExpander.consumerMessage;
+			auto* c = (tl::ReseterMessage*) rightExpander.consumerMessage;
 			a |= c->aGate;
 			b |= c->bGate;
 			rightExpander.requestMessageFlip();
 		} else {
-			((ReseterMessage*) rightExpander.consumerMessage)->aGate = false;
-			((ReseterMessage*) rightExpander.consumerMessage)->bGate = false;
+			((tl::ReseterMessage*) rightExpander.consumerMessage)->aGate = false;
+			((tl::ReseterMessage*) rightExpander.consumerMessage)->bGate = false;
 		}
 
 		// Convert combined levels into single-frame pulses.
@@ -503,10 +504,7 @@ struct TL_Seq4Widget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Seq4.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// Sequencer A -----------------------------------------------------------
 

@@ -2,7 +2,7 @@
 
 #include "dsp_utils.hpp"
 
-namespace TeknoDSP {
+namespace tl {
 
 struct ADSREnvelope {
 	enum Stage {
@@ -82,4 +82,4 @@ struct ADSREnvelope {
 	}
 };
 
-}
+}  // namespace tl

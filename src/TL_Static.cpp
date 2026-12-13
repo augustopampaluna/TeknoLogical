@@ -1,7 +1,8 @@
 #include "plugin.hpp"
-#include "dsp/dsp_utils.hpp"
-#include "dsp/noise_generators.hpp"
-#include "ui/noise_selector.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/dsp/dsp_utils.hpp"
+#include "tl/dsp/noise_generators.hpp"
+#include "tl/ui/noise_selector.hpp"
 
 #include <cmath>
 
@@ -33,13 +34,13 @@ struct TL_Static : Module {
 		LIGHTS_LEN
 	};
 
-	DSPUtils::LowPassFilter whiteFilter;
-	DSPUtils::LowPassFilter pinkFilter;
-	DSPUtils::LowPassFilter brownFilter;
-	DSPUtils::LowPassFilter blueFilter;
-	NoiseGenerators::PinkNoiseGenerator pinkNoise;
-	NoiseGenerators::BrownNoiseGenerator brownNoise;
-	NoiseGenerators::BlueNoiseGenerator blueNoise;
+	tl::LowPassFilter whiteFilter;
+	tl::LowPassFilter pinkFilter;
+	tl::LowPassFilter brownFilter;
+	tl::LowPassFilter blueFilter;
+	tl::PinkNoiseGenerator pinkNoise;
+	tl::BrownNoiseGenerator brownNoise;
+	tl::BlueNoiseGenerator blueNoise;
 	dsp::ClockDivider controlDivider;
 
 	static constexpr int CONTROL_DIVISION = 8;
@@ -124,11 +125,11 @@ struct TL_Static : Module {
 			? clamp(inputs[IN_FILTER_INPUT].getVoltage(), 0.f, 10.f) / 10.f
 			: clamp(params[FILTER_PARAM].getValue(), 0.f, 1.f);
 
-		return std::pow(10.f, rescale(control, 0.f, 1.f, std::log10(20.f), std::log10(20000.f)));
+		return tl::mapLogCutoff01(control);
 	}
 
 	void updateFilterCutoff(float cutoffHz) {
-		if (!DSPUtils::changedEnough(cutoffHz, lastCutoffHz) || sampleRate <= 0.f)
+		if (!tl::changedEnough(cutoffHz, lastCutoffHz) || sampleRate <= 0.f)
 			return;
 
 		const float limitedCutoff = std::min(cutoffHz, 0.45f * sampleRate);
@@ -140,7 +141,7 @@ struct TL_Static : Module {
 	}
 
 	float resolveVolume() {
-		return DSPUtils::resolveVolume01(
+		return tl::resolveVolume01(
 			params[VOLUME_PARAM].getValue() * 10.f,
 			inputs[IN_VOL_INPUT].isConnected(),
 			inputs[IN_VOL_INPUT].getVoltage()
@@ -166,7 +167,7 @@ struct TL_Static : Module {
 			updateFilterCutoff(currentCutoffHz);
 		}
 
-		float white = 5.f * NoiseGenerators::randomBipolar();
+		float white = 5.f * tl::randomBipolar();
 		float pink = 5.f * pinkNoise.process();
 		float brown = 5.f * brownNoise.process();
 		float blue = 5.f * blueNoise.process();
@@ -176,7 +177,7 @@ struct TL_Static : Module {
 		brown = clip5V(brownFilter.process(brown) * currentVolume);
 		blue = clip5V(blueFilter.process(blue) * currentVolume);
 
-		DSPUtils::QuadMixWeights mixWeights = DSPUtils::bilinearMixWeights(mixX, mixY);
+		tl::QuadMixWeights mixWeights = tl::bilinearMixWeights(mixX, mixY);
 
 		float mix = white * mixWeights.topLeft
 			+ pink * mixWeights.topRight
@@ -198,12 +199,9 @@ struct TL_StaticWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Static.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
-		auto* noiseSelector = new XYPadWidget(
+		auto* noiseSelector = new tl::ui::XYPadWidget(
 			APP->window->loadSvg(asset::plugin(pluginInstance, "res/custom_components/NoiseSelectorBorder.svg")),
 			APP->window->loadSvg(asset::plugin(pluginInstance, "res/custom_components/NoiseSelectorHandler.svg")),
 			mm2px(Vec(19.f, 19.f))

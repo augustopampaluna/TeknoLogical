@@ -1,7 +1,10 @@
 #pragma once
 
-#include "../plugin.hpp"
+#include "../../plugin.hpp"
 #include <app/SvgSlider.hpp>
+
+namespace tl {
+namespace ui {
 
 struct SmallHSlider : rack::app::SvgSlider {
 	SmallHSlider(float margin = 2.f) {
@@ -68,3 +71,6 @@ struct MiniVSlider : rack::app::SvgSlider {
 		horizontal = false;
 	}
 };
+
+}  // namespace ui
+}  // namespace tl
