@@ -1,6 +1,7 @@
 #include "plugin.hpp"
-#include "ui/sliders.hpp"
-#include "dsp/adsr_envelope.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/sliders.hpp"
+#include "tl/dsp/adsr_envelope.hpp"
 
 
 struct TL_Shape : Module {
@@ -48,7 +49,7 @@ struct TL_Shape : Module {
 		LIGHTS_LEN
 	};
 
-	TeknoDSP::ADSREnvelope envelope;
+	tl::ADSREnvelope envelope;
 
 	dsp::ClockDivider controlDivider;
 	dsp::ClockDivider lightDivider;
@@ -164,16 +165,13 @@ struct TL_ShapeWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Shape.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// ADSR
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(5.064, 27.111)), module, TL_Shape::ATTACK_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(11.993, 25.013)), module, TL_Shape::DECAY_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(18.512, 24.941)), module, TL_Shape::SUSTAIN_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(25.379, 27.073)), module, TL_Shape::RELEASE_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(5.064, 27.111)), module, TL_Shape::ATTACK_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(11.993, 25.013)), module, TL_Shape::DECAY_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(18.512, 24.941)), module, TL_Shape::SUSTAIN_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(25.379, 27.073)), module, TL_Shape::RELEASE_PARAM));
 
 		// Trigger / CV envelope
 		addParam(createLightParamCentered<VCVLightButton<LargeSimpleLight<WhiteLight>>>(mm2px(Vec(15.253, 36.213)),

@@ -1,11 +1,11 @@
 #pragma once
 
-#include "../plugin.hpp"
+#include "../../plugin.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace DSPUtils {
+namespace tl {
 
 struct QuadMixWeights {
 	float topLeft = 0.f;
@@ -199,14 +199,19 @@ struct DecayEnvelope {
 	}
 };
 
-inline float mapLP_Cutoff(float filterParam, float sampleRate) {
-	(void) sampleRate;
-	return std::pow(10.f, rescale(filterParam, -10.f, 0.f, std::log10(20.f), std::log10(20000.f)));
+// Maps 0..1 to 20 Hz..20 kHz on a log scale.
+inline float mapLogCutoff01(float x01) {
+	return std::pow(10.f, rescale(x01, 0.f, 1.f, std::log10(20.f), std::log10(20000.f)));
 }
 
-inline float mapHP_Cutoff(float filterParam, float sampleRate) {
-	(void) sampleRate;
-	return std::pow(10.f, rescale(filterParam, 0.f, 10.f, std::log10(20.f), std::log10(20000.f)));
+// Macro filter knob, LP side: -10 -> 20 Hz, 0 -> 20 kHz.
+inline float mapLP_Cutoff(float filterParam) {
+	return mapLogCutoff01((filterParam + 10.f) / 10.f);
+}
+
+// Macro filter knob, HP side: 0 -> 20 Hz, +10 -> 20 kHz.
+inline float mapHP_Cutoff(float filterParam) {
+	return mapLogCutoff01(filterParam / 10.f);
 }
 
 inline float mapResonanceQ(float amount01) {
@@ -225,7 +230,7 @@ struct CachedLowPass {
 	float process(float input, float filterParam, float sampleRate) {
 		if (filterParam < 0.f) {
 			if (filterParam != lastParam || sampleRate != lastSampleRate) {
-				float cutoff = mapLP_Cutoff(filterParam, sampleRate);
+				float cutoff = mapLP_Cutoff(filterParam);
 				float q = mapResonanceQ((-filterParam) / 10.f);
 				filter.setCutoff(cutoff, sampleRate, q);
 				lastParam = filterParam;
@@ -245,7 +250,7 @@ struct CachedHighPass {
 	float process(float input, float filterParam, float sampleRate) {
 		if (filterParam > 0.f) {
 			if (filterParam != lastParam || sampleRate != lastSampleRate) {
-				float cutoff = mapHP_Cutoff(filterParam, sampleRate);
+				float cutoff = mapHP_Cutoff(filterParam);
 				float q = mapResonanceQ(filterParam / 10.f);
 				filter.setCutoff(cutoff, sampleRate, q);
 				lastParam = filterParam;
@@ -271,42 +276,6 @@ inline float applyBoost(float signal, float push) {
 	if (push == 1.f)
 		return clamp(signal * 1.5f, -1.f, 1.f);
 	return signal;
-}
-
-inline float applyLowPassFilter(float input, float filterParam, float sampleRate, LowPassFilter& filter) {
-	if (filterParam < 0.f) {
-		float cutoff = mapLP_Cutoff(filterParam, sampleRate);
-		float q = mapResonanceQ((-filterParam) / 10.f);
-		filter.setCutoff(cutoff, sampleRate, q);
-		return filter.process(input);
-	}
-	return input;
-}
-
-inline float applyHighPassFilter(float input, float filterParam, float sampleRate, HighPassFilter& filter) {
-	if (filterParam > 0.f) {
-		float cutoff = mapHP_Cutoff(filterParam, sampleRate);
-		float q = mapResonanceQ(filterParam / 10.f);
-		filter.setCutoff(cutoff, sampleRate, q);
-		return filter.process(input);
-	}
-	return input;
-}
-
-inline void panMonoEqualPower(float in, float pan, float& l, float& r) {
-	float gl = 0.f;
-	float gr = 0.f;
-	equalPowerGains(pan, gl, gr);
-	l += in * gl;
-	r += in * gr;
-}
-
-inline void balanceStereoEqualPower(float& l, float& r, float pan) {
-	float g = equalPowerAttenuation(pan);
-	if (pan > 0.f)
-		l *= g;
-	else if (pan < 0.f)
-		r *= g;
 }
 
 inline float softLimit5V(float x) {
@@ -345,4 +314,4 @@ inline QuadMixWeights bilinearMixWeights(float x01, float y01) {
 	return weights;
 }
 
-}
+}  // namespace tl

@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace TeknoDSP {
+namespace tl {
 
 struct Int16SampleVoice {
 	const int16_t* sample = nullptr;
@@ -41,4 +41,4 @@ struct Int16SampleVoice {
 	}
 };
 
-}
+}  // namespace tl

@@ -2,7 +2,7 @@
 
 #include "dsp_utils.hpp"
 
-namespace TeknoDSP {
+namespace tl {
 
 // Trigger-driven sidechain gain envelope with four fixed shapes.
 // The output gain is click-free: every discontinuity (trigger, retrigger,
@@ -40,7 +40,7 @@ struct PumpEnvelope {
 	float rampDuration = 0.f;  // 0 = no ramp in progress
 
 	float lastGain = 1.f;
-	DSPUtils::OnePoleSmoother smoother{1.f};
+	OnePoleSmoother smoother{1.f};
 
 	void reset() {
 		active = false;
@@ -126,4 +126,4 @@ private:
 	}
 };
 
-}
+}  // namespace tl

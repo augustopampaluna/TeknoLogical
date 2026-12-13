@@ -2,7 +2,7 @@
 
 #include "dsp_utils.hpp"
 
-namespace NoiseGenerators {
+namespace tl {
 
 inline float randomBipolar() {
 	return 2.f * random::uniform() - 1.f;
@@ -39,7 +39,7 @@ struct PinkNoiseGenerator {
 };
 
 struct BrownNoiseGenerator {
-	DSPUtils::HP1 dcBlocker;
+	HP1 dcBlocker;
 	float state = 0.f;
 
 	void configure(float sampleRate) {
@@ -61,7 +61,7 @@ struct BrownNoiseGenerator {
 };
 
 struct BlueNoiseGenerator {
-	DSPUtils::LowPassFilter shaper;
+	LowPassFilter shaper;
 	float lastLow = 0.f;
 
 	void configure(float sampleRate) {
@@ -83,4 +83,4 @@ struct BlueNoiseGenerator {
 	}
 };
 
-}
+}  // namespace tl

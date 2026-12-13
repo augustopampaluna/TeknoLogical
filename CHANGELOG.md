@@ -25,7 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - README: module list, clone URL and TL-Drum5 description.
 
 ### Internal
-- Reusable DSP and UI code moved to `src/dsp`, `src/ui` and `src/expanders`; the legacy `helpers/` folder was removed (#14).
+- Reusable DSP and UI code moved to `src/tl/dsp`, `src/tl/ui` and `src/tl/expanders`, so our includes can't be confused with Rack's `dsp/` and `ui/`; the legacy `helpers/` folder was removed (#14, #23).
+- Shared code uses a single `tl` namespace (`tl::ui` for widgets); dead code removed and panel screws added by one `addPanelScrews()` helper (#23).
 - Line endings normalized with `.gitattributes` (#15).
 - Manual release workflow for cross-platform builds.
 

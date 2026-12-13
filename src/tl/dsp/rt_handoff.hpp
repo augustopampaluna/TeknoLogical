@@ -2,7 +2,7 @@
 
 #include <atomic>
 
-namespace TeknoDSP {
+namespace tl {
 
 // Lock-free handoff of a heap object from the UI thread to the audio thread.
 //
@@ -67,4 +67,4 @@ private:
 	std::atomic<T*> retired;
 };
 
-}
+}  // namespace tl

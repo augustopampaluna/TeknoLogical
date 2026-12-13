@@ -1,9 +1,9 @@
 #include "plugin.hpp"
-#include "dsp/dsp_utils.hpp"
-#include "dsp/polyblep_osc.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/dsp/dsp_utils.hpp"
+#include "tl/dsp/polyblep_osc.hpp"
 
 using namespace rack;
-using namespace DSPUtils;
 
 // -----------------------------------------------------------------------------
 // Module: mono bass voice with macro DJ-style filter and two timbres.
@@ -30,25 +30,23 @@ struct TL_Bass : Module {
 
 	// --- DSP state (triggers, oscillator) ---
 	dsp::SchmittTrigger trigIn, trigBtn;
-	TeknoDSP::PolyBLEPOsc osc;
+	tl::PolyBLEPOsc osc;
 
 	// --- Envelopes / anti-click ---
-	DecayEnvelope env; // main D-envelope
+	tl::DecayEnvelope env; // main D-envelope
 	float atkEnv = 1.f; // micro attack state
 	float atkCoeff = 1.f;
-	float env2 = 0.f;     // reserved
-	float env2Coeff = 0.999f;
 
 	// --- Macro filter stages (cached) ---
-	CachedLowPass  lowFilter;
-	CachedHighPass highFilter;
+	tl::CachedLowPass lowFilter;
+	tl::CachedHighPass highFilter;
 
 	// --- Timbre 2 tone stages (fixed) ---
-	HighPassFilter preT2HP;   // tighten < ~50 Hz
-	LowPassFilter  postT2LP;  // soften > ~6 kHz
+	tl::HighPassFilter preT2HP;   // tighten < ~50 Hz
+	tl::LowPassFilter postT2LP;  // soften > ~6 kHz
 
 	// --- DC blocker ---
-	HighPassFilter dcBlock;
+	tl::HighPassFilter dcBlock;
 
 	// --- V/Oct handling ---
 	bool voctWasConnected = false;
@@ -89,9 +87,6 @@ struct TL_Bass : Module {
 		// Timbre 2: fixed tone stages
 		preT2HP.setCutoff(45.f, sr);    // trim ultra-low rumble
 		postT2LP.setCutoff(6000.f, sr); // round the harsh top
-
-		// Reserved envelope (precomputed coeff)
-		env2Coeff = std::exp(-1.f / (0.003f * sr));
 	}
 
 	// -------------------------------------------------------------------------
@@ -185,7 +180,7 @@ struct TL_Bass : Module {
 		// --- VCA + anti-click, DC block, scaling, output ---
 		float out = x * e * atkEnv;
 		out = dcBlock.process(out);
-		out = DSPUtils::softLimit5V(out * 5.f);
+		out = tl::softLimit5V(out * 5.f);
 
 		outputs[OUT_MONO_OUTPUT].setVoltage(out);
 	}
@@ -199,10 +194,7 @@ struct TL_BassWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Bass.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		addParam(createLightParamCentered<VCVLightButton<LargeSimpleLight<WhiteLight>>>(mm2px(Vec(15.142, 24.404)), module, TL_Bass::BTN_TRIG_PARAM, TL_Bass::BTN_TRIG_LIGHT));
 		addParam(createParamCentered<Rogan1PSWhite>(mm2px(Vec(15.056, 46.994)), module, TL_Bass::FILTER_KNOB_PARAM));

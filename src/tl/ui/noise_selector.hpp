@@ -4,6 +4,9 @@
 
 #include <functional>
 
+namespace tl {
+namespace ui {
+
 struct XYPadWidget : Widget {
 	widget::SvgWidget* border = nullptr;
 	widget::SvgWidget* handle = nullptr;
@@ -124,7 +127,7 @@ struct XYPadWidget : Widget {
 			float syncedY = y01;
 			syncSource(syncedX, syncedY);
 
-			if (DSPUtils::changedEnough(x01, syncedX) || DSPUtils::changedEnough(y01, syncedY)) {
+			if (changedEnough(x01, syncedX) || changedEnough(y01, syncedY)) {
 				x01 = clamp(syncedX, 0.f, 1.f);
 				y01 = clamp(syncedY, 0.f, 1.f);
 				updateHandleFromNormalized();
@@ -134,3 +137,6 @@ struct XYPadWidget : Widget {
 		Widget::step();
 	}
 };
+
+}  // namespace ui
+}  // namespace tl

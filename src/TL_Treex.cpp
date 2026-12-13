@@ -1,6 +1,7 @@
 #include "plugin.hpp"
-#include "dsp/dsp_utils.hpp"
-#include "dsp/stereo_mixer_utils.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/dsp/dsp_utils.hpp"
+#include "tl/dsp/stereo_mixer_utils.hpp"
 
 #include <algorithm>
 #include <array>
@@ -75,15 +76,15 @@ struct TL_Treex : Module {
 
 	static constexpr int CH = 3;
 
-	DSPUtils::HP1 hpL[CH];
-	DSPUtils::HP1 hpR[CH];
+	tl::HP1 hpL[CH];
+	tl::HP1 hpR[CH];
 
-	TeknoDSP::PanCache panCache[CH];
+	tl::PanCache panCache[CH];
 
 	float cutHz = 180.f;
 	float sampleRate = 44100.f;
-	TeknoDSP::VuMeter5 vuL;
-	TeknoDSP::VuMeter5 vuR;
+	tl::VuMeter5 vuL;
+	tl::VuMeter5 vuR;
 
 	TL_Treex() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -187,7 +188,7 @@ struct TL_Treex : Module {
 				inR = hpR[c].process(inR);
 			}
 
-			float vol = DSPUtils::resolveVolume01(
+			float vol = tl::resolveVolume01(
 				params[VOL_1_PARAM + c].getValue(),
 				inputs[VOL_IN_1_INPUT + c].isConnected(),
 				inputs[VOL_IN_1_INPUT + c].getVoltage()
@@ -199,14 +200,14 @@ struct TL_Treex : Module {
 			bool panCvConnected = inputs[PAN_IN_1_INPUT + c].isConnected();
 
 			float pan = panCvConnected
-				? DSPUtils::resolvePanMinus1to1(0.f, true, inputs[PAN_IN_1_INPUT + c].getVoltage())
+				? tl::resolvePanMinus1to1(0.f, true, inputs[PAN_IN_1_INPUT + c].getVoltage())
 				: params[PAN_1_PARAM + c].getValue();
 
 			updatePanCache(c, pan, panCvConnected);
 
 			if (stereo) {
 				if (panCvConnected) {
-					float g = DSPUtils::equalPowerAttenuation(pan);
+					float g = tl::equalPowerAttenuation(pan);
 
 					if (pan > 0.f)
 						inL *= g;
@@ -229,7 +230,7 @@ struct TL_Treex : Module {
 				if (panCvConnected) {
 					float gl = 0.f;
 					float gr = 0.f;
-					DSPUtils::equalPowerGains(pan, gl, gr);
+					tl::equalPowerGains(pan, gl, gr);
 
 					mixL += mono * gl;
 					mixR += mono * gr;
@@ -241,8 +242,8 @@ struct TL_Treex : Module {
 			}
 		}
 
-		float outL = DSPUtils::softLimit5V(mixL);
-		float outR = DSPUtils::softLimit5V(mixR);
+		float outL = tl::softLimit5V(mixL);
+		float outR = tl::softLimit5V(mixR);
 
 		float absL = std::fabs(outL);
 		float absR = std::fabs(outR);
@@ -263,10 +264,7 @@ struct TL_TreexWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Treex.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		const float X_SHIFT = 31.05f;
 		const float Y_SHIFT = 11.113f;

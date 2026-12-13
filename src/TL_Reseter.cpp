@@ -1,6 +1,7 @@
 #include "plugin.hpp"
-#include "ui/switches.hpp"
-#include "expanders/reseter_message.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/switches.hpp"
+#include "tl/expanders/reseter_message.hpp"
 
 extern Model* modelTL_Seq4;  // external model declaration for the neighbor
 
@@ -37,8 +38,8 @@ struct TL_Reseter : Module {
 	bool lastBPressed = false;
 
 	// Expander message buffers (left/right)
-	ReseterMessage leftBuf[2];
-	ReseterMessage rightBuf[2];
+	tl::ReseterMessage leftBuf[2];
+	tl::ReseterMessage rightBuf[2];
 
 // --------------------   Constructor / configuration  ---------------------------
 	TL_Reseter() {
@@ -91,8 +92,8 @@ struct TL_Reseter : Module {
 		bool bToLeft  = params[SIDE_B_PARAM].getValue() == 0 && sendB;
 		bool bToRight = params[SIDE_B_PARAM].getValue() == 1 && sendB;
 
-		auto* l = (ReseterMessage*) leftExpander.producerMessage;
-		auto* r = (ReseterMessage*) rightExpander.producerMessage;
+		auto* l = (tl::ReseterMessage*) leftExpander.producerMessage;
+		auto* r = (tl::ReseterMessage*) rightExpander.producerMessage;
 
 		// Send to left (only if the neighbor is TL_Seq4), otherwise clear
 		if (leftExpander.module && leftExpander.module->model == modelTL_Seq4) {
@@ -129,18 +130,15 @@ struct TL_ReseterWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Reseter.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// Push buttons (with integrated lights).
 		addParam(createLightParamCentered<VCVLightButton<LargeSimpleLight<WhiteLight>>>(mm2px(Vec(7.629, 42.405)), module, TL_Reseter::PUSH_A_PARAM, TL_Reseter::PUSH_A_LED));
 		addParam(createLightParamCentered<VCVLightButton<LargeSimpleLight<WhiteLight>>>(mm2px(Vec(7.664, 90.533)), module, TL_Reseter::PUSH_B_PARAM, TL_Reseter::PUSH_B_LED));
 		
 		// Left/Right routing switches.
-		addParam(createParamCentered<Switch2Horiz>(mm2px(Vec(7.673, 55.553)), module, TL_Reseter::SIDE_A_PARAM));
-		addParam(createParamCentered<Switch2Horiz>(mm2px(Vec(7.676, 103.721)), module, TL_Reseter::SIDE_B_PARAM));
+		addParam(createParamCentered<tl::ui::Switch2Horiz>(mm2px(Vec(7.673, 55.553)), module, TL_Reseter::SIDE_A_PARAM));
+		addParam(createParamCentered<tl::ui::Switch2Horiz>(mm2px(Vec(7.676, 103.721)), module, TL_Reseter::SIDE_B_PARAM));
 		
 		// Gate inputs.
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(7.724, 28.584)), module, TL_Reseter::IN_A_INPUT));

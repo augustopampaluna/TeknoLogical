@@ -1,8 +1,8 @@
 #include "plugin.hpp"
+#include "tl/ui/panel.hpp"
 #include "rack.hpp"
-#include "dsp/digital.hpp"
-#include "dsp/rt_handoff.hpp"
-#include "dsp/dsp_utils.hpp"
+#include "tl/dsp/rt_handoff.hpp"
+#include "tl/dsp/dsp_utils.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -55,8 +55,8 @@ struct TL_Deck : Module {
 	};
 
 	// Audio data: created on the UI thread, adopted by the audio thread
-	// through a lock-free handoff (see dsp/rt_handoff.hpp).
-	TeknoDSP::RtHandoff<SampleData> sample;
+	// through a lock-free handoff (see tl/dsp/rt_handoff.hpp).
+	tl::RtHandoff<SampleData> sample;
 
 	// UI-thread state (dialog, menu, patch load/save, display).
 	std::string samplePath;
@@ -80,11 +80,11 @@ struct TL_Deck : Module {
 	// Tail voice: what was playing when Stop or a retrigger arrived, faded out
 	// over a few ms so the cut does not click. It never delays the main voice.
 	double tailPlayhead = 0.0;
-	DSPUtils::FadeOutRamp tailFade;
+	tl::FadeOutRamp tailFade;
 
 	// Volume (knob x CV), smoothed against zipper noise. Tracked even while
 	// stopped, so a new start never ramps from an old value.
-	DSPUtils::OnePoleSmoother volSmoother;
+	tl::OnePoleSmoother volSmoother;
 	bool volSmootherReady = false;
 
 	static constexpr float FADE_TIME = 0.003f;   // stop / retrigger / end-of-file fade (s)
@@ -486,10 +486,7 @@ struct TL_DeckWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Deck.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		addParam(createParamCentered<Rogan1PWhite>(mm2px(Vec(22.498, 60.696)), module, TL_Deck::KNOB_VOL_PARAM));
 

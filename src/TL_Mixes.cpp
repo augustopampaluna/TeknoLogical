@@ -1,12 +1,12 @@
 #include "plugin.hpp"
-#include "ui/sliders.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/sliders.hpp"
 #include "rack.hpp"
-#include "dsp/digital.hpp"
 #include <array>
 #include <algorithm>
 #include <cmath>
-#include "dsp/dsp_utils.hpp"
-#include "dsp/stereo_mixer_utils.hpp"
+#include "tl/dsp/dsp_utils.hpp"
+#include "tl/dsp/stereo_mixer_utils.hpp"
 
 using namespace rack;
 
@@ -43,15 +43,15 @@ struct TL_Mixes : Module {
 	static constexpr int CH = 7;
 
 	// Per-channel high-pass (first-order) for the CUT switch.
-	DSPUtils::HP1 hpL[CH];
-	DSPUtils::HP1 hpR[CH];
+	tl::HP1 hpL[CH];
+	tl::HP1 hpR[CH];
 
 	// Pan/balance caches when no CV is present (avoid per-sample trig).
-	TeknoDSP::PanCache panCache[CH];
+	tl::PanCache panCache[CH];
 
 	// Metering and sample-rate tracking.
-	TeknoDSP::VuMeter5 vuL;
-	TeknoDSP::VuMeter5 vuR;
+	tl::VuMeter5 vuL;
+	tl::VuMeter5 vuR;
 	float sampleRate = 44100.f;
 
 	// Fixed CUT frequency.
@@ -153,7 +153,7 @@ struct TL_Mixes : Module {
 			}
 
 			// Volume (knob as max, CV scales 0..1).
-			float vol = DSPUtils::resolveVolume01(
+			float vol = tl::resolveVolume01(
 				params[VOL_1_PARAM + c].getValue(),
 				inputs[VOL_IN_1_INPUT + c].isConnected(),
 				inputs[VOL_IN_1_INPUT + c].getVoltage()
@@ -163,7 +163,7 @@ struct TL_Mixes : Module {
 			// Pan (CV overrides knob) + caches when no CV.
 			bool panCv = inputs[PAN_IN_1_INPUT + c].isConnected();
 			float panVal = panCv
-				? DSPUtils::resolvePanMinus1to1(0.f, true, inputs[PAN_IN_1_INPUT + c].getVoltage())
+				? tl::resolvePanMinus1to1(0.f, true, inputs[PAN_IN_1_INPUT + c].getVoltage())
 				: params[PAN_1_PARAM + c].getValue();
 
 			updatePanCachesIfNeeded(c, panVal, panCv);
@@ -171,7 +171,7 @@ struct TL_Mixes : Module {
 			if (stereo) {
 				// Stereo balance (equal-power).
 				if (panCv) {
-					float g = DSPUtils::equalPowerAttenuation(panVal);
+					float g = tl::equalPowerAttenuation(panVal);
 					if (panVal > 0.f) inL *= g;
 					else if (panVal < 0.f) inR *= g;
 				} else {
@@ -184,7 +184,7 @@ struct TL_Mixes : Module {
 				// Mono -> stereo pan (equal-power).
 				float mono = 0.5f * (inL + inR);
 				if (panCv) {
-					float gl, gr; DSPUtils::equalPowerGains(panVal, gl, gr);
+					float gl, gr; tl::equalPowerGains(panVal, gl, gr);
 					mixL += mono * gl; mixR += mono * gr;
 				} else {
 					mixL += mono * panCache[c].monoLeft; mixR += mono * panCache[c].monoRight;
@@ -197,8 +197,8 @@ struct TL_Mixes : Module {
 		mixL *= master; mixR *= master;
 
 		// Soft limiter to ±5 V nominal.
-		float outL = DSPUtils::softLimit5V(mixL);
-		float outR = DSPUtils::softLimit5V(mixR);
+		float outL = tl::softLimit5V(mixL);
+		float outR = tl::softLimit5V(mixR);
 
 		// Post-limiter VU (simple attack/decay ballistics).
 		float absL = std::fabs(outL), absR = std::fabs(outR);
@@ -219,10 +219,7 @@ struct TL_MixesWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Mixes.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// CUT toggles (per channel)
 		addParam(createParamCentered<NKK>(mm2px(Vec(8.697, 64.656)), module, TL_Mixes::CUT_1_PARAM));
@@ -269,7 +266,7 @@ struct TL_MixesWidget : ModuleWidget {
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<BlueLight>>>(mm2px(Vec(117.257, 105.27)), module, TL_Mixes::SOLO_7_PARAM, TL_Mixes::SOLO_7_LED));
 
 		// Master slider
-		addParam(createParamCentered<SmallHSlider>(mm2px(rack::math::Vec(61.085, 107.963)), module, TL_Mixes::MASTER_PARAM));
+		addParam(createParamCentered<tl::ui::SmallHSlider>(mm2px(rack::math::Vec(61.085, 107.963)), module, TL_Mixes::MASTER_PARAM));
 
 		// Audio inputs (L/R per channel)
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(8.55, 22.44)), module, TL_Mixes::L_IN_1_INPUT));
