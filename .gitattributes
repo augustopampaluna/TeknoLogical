@@ -6,6 +6,9 @@
 *.bat text eol=crlf
 *.sh  text eol=lf
 
+# Panel SVGs: always LF, so the exported res/ panels are identical on every platform
+*.svg text eol=lf
+
 # Binary files: never convert
 *.png       binary
 *.jpg       binary
