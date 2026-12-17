@@ -1,5 +1,9 @@
 #include "plugin.hpp"
-#include "../helpers/widgets/sliders.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/sliders.hpp"
+#include "tl/dsp/adsr_envelope.hpp"
+#include "tl/dsp/segment_meter.hpp"
+#include "tl/dsp/trigger_source.hpp"
 
 
 struct TL_Shape : Module {
@@ -47,26 +51,14 @@ struct TL_Shape : Module {
 		LIGHTS_LEN
 	};
 
-	enum EnvStage {
-		IDLE_STAGE,
-		ATTACK_STAGE,
-		DECAY_STAGE,
-		SUSTAIN_STAGE,
-		RELEASE_STAGE
-	};
-
-	EnvStage envStage = IDLE_STAGE;
-
-	float attackTime = 0.001f;
-	float decayTime = 0.001f;
-	float env = 0.f;
-	float releaseStart = 0.f;
-	float releaseTime = 0.001f;
-	float sustainLevel = 0.f;
+	tl::ADSREnvelope envelope;
+	tl::TriggerSource trigger;  // gate from jack or button
+	bool gate = false;
+	// 7 evenly spaced segments showing the VCA level (0..1), not audio.
+	tl::SegmentMeter<7> levelMeter;
 
 	dsp::ClockDivider controlDivider;
 	dsp::ClockDivider lightDivider;
-	dsp::SchmittTrigger gateTrigger;
 
 	TL_Shape() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -89,78 +81,24 @@ struct TL_Shape : Module {
 
 		controlDivider.setDivision(64);
 		lightDivider.setDivision(512);
-	}
-
-	float knobToTime(float value, float minTime = 0.001f, float maxTime = 10.f) {
-		return minTime * std::pow(maxTime / minTime, value);
-	}
-
-	void startRelease() {
-		if (envStage != RELEASE_STAGE && envStage != IDLE_STAGE) {
-			releaseStart = env;
-			envStage = RELEASE_STAGE;
-		}
+		levelMeter.fullScale = 1.f;
 	}
 
 	void processEnvelope(const ProcessArgs& args) {
 		if (controlDivider.process()) {
-			attackTime = knobToTime(params[ATTACK_PARAM].getValue());
-			decayTime = knobToTime(params[DECAY_PARAM].getValue());
-			releaseTime = knobToTime(params[RELEASE_PARAM].getValue());
-			sustainLevel = params[SUSTAIN_PARAM].getValue();
+			envelope.setControls(
+				params[ATTACK_PARAM].getValue(),
+				params[DECAY_PARAM].getValue(),
+				params[SUSTAIN_PARAM].getValue(),
+				params[RELEASE_PARAM].getValue()
+			);
 		}
 
-		const bool manualGate = params[TRIGGER_PARAM].getValue() > 0.5f;
-		const bool inputGate = inputs[TRIG_CV_INPUT].isConnected() && inputs[TRIG_CV_INPUT].getVoltage() >= 1.f;
-		const bool gate = manualGate || inputGate;
+		// Gate high at 1 V, low again below 0.1 V (jack or button).
+		trigger.process(inputs[TRIG_CV_INPUT].getVoltage(), params[TRIGGER_PARAM].getValue());
+		gate = trigger.isHigh();
 
-		if (gateTrigger.process(gate ? 10.f : 0.f)) {
-			envStage = ATTACK_STAGE;
-		}
-
-		if (!gate && envStage != IDLE_STAGE) {
-			startRelease();
-		}
-
-		switch (envStage) {
-			case IDLE_STAGE: {
-				env = 0.f;
-			} break;
-
-			case ATTACK_STAGE: {
-				env += args.sampleTime / attackTime;
-
-				if (env >= 1.f) {
-					env = 1.f;
-					envStage = DECAY_STAGE;
-				}
-			} break;
-
-			case DECAY_STAGE: {
-				env -= args.sampleTime * (1.f - sustainLevel) / decayTime;
-
-				if (env <= sustainLevel) {
-					env = sustainLevel;
-					envStage = SUSTAIN_STAGE;
-				}
-			} break;
-
-			case SUSTAIN_STAGE: {
-				env = sustainLevel;
-			} break;
-
-			case RELEASE_STAGE: {
-				env -= args.sampleTime * releaseStart / releaseTime;
-
-				if (env <= 0.f) {
-					env = 0.f;
-					envStage = IDLE_STAGE;
-				}
-			} break;
-		}
-
-		env = clamp(env, 0.f, 1.f);
-
+		float env = envelope.process(gate, args.sampleTime);
 		outputs[CV_OUT_OUTPUT].setVoltage(env * 10.f);
 	}
 
@@ -204,21 +142,13 @@ struct TL_Shape : Module {
 
 		const float level = inputs[CV_IN_INPUT].isConnected()
 			? clamp(inputs[CV_IN_INPUT].getVoltage() / 10.f, 0.f, 1.f)
-			: env;
-
-		const bool manualGate = params[TRIGGER_PARAM].getValue() > 0.5f;
-		const bool inputGate = inputs[TRIG_CV_INPUT].isConnected() && inputs[TRIG_CV_INPUT].getVoltage() >= 1.f;
-		const bool gate = manualGate || inputGate;
+			: envelope.env;
 
 		lights[TRIGGER_PARAM_LED].setBrightnessSmooth(gate ? 1.f : 0.f, deltaTime);
 
-		for (int i = 0; i < 7; i++) {
-			const float threshold = (float) (i + 1) / 7.f;
-			const float brightness = level >= threshold ? 1.f : 0.f;
-
-			lights[L_LED_1_LIGHT + i * 2].setBrightnessSmooth(brightness, deltaTime);
-			lights[R_LED_1_LIGHT + i * 2].setBrightnessSmooth(brightness, deltaTime);
-		}
+		levelMeter.setLevel(level);
+		levelMeter.writeSmooth(lights, L_LED_1_LIGHT, 2, deltaTime);
+		levelMeter.writeSmooth(lights, R_LED_1_LIGHT, 2, deltaTime);
 	}
 
 	void process(const ProcessArgs& args) override {
@@ -234,16 +164,13 @@ struct TL_ShapeWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_Shape.svg")));
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// ADSR
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(5.064, 27.111)), module, TL_Shape::ATTACK_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(11.993, 25.013)), module, TL_Shape::DECAY_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(18.512, 24.941)), module, TL_Shape::SUSTAIN_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(25.379, 27.073)), module, TL_Shape::RELEASE_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(5.064, 27.111)), module, TL_Shape::ATTACK_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(11.993, 25.013)), module, TL_Shape::DECAY_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(18.512, 24.941)), module, TL_Shape::SUSTAIN_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(25.379, 27.073)), module, TL_Shape::RELEASE_PARAM));
 
 		// Trigger / CV envelope
 		addParam(createLightParamCentered<VCVLightButton<LargeSimpleLight<WhiteLight>>>(mm2px(Vec(15.253, 36.213)),

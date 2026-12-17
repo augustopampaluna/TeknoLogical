@@ -1,80 +1,53 @@
 # TL-Bass
 
-<img width="136" height="581" alt="docu_bass" src="https://github.com/user-attachments/assets/5289203c-840d-498c-b15e-f5150527e039" />
+<img height="580" alt="TL-Bass panel" src="https://github.com/user-attachments/assets/5289203c-840d-498c-b15e-f5150527e039" />
 
-**Minimal / psy bass voice for VCV Rack.** One-shot trigger, **1 V/Oct** input, **timbre 1/2** selector, and a **bipolar filter** where **0 = bypass**, **negative = low-pass**, **positive = high-pass**. The engine includes a short anti-click micro-attack and a DC-block on the output.
+TL-Bass is a trigger-driven mono bass voice: one-shot notes with a decay envelope, 1 V/Oct pitch, two timbres and a bipolar macro filter (low-pass to the left, bypass at the centre, high-pass to the right).
 
 ---
 
 ## Controls
 
-| Control | Description |
-| --- | --- |
-| **TRIG (button with LED)** | Fires a one-shot note. Same behavior as a rising edge at the **TRIG** input. |
-| **FILTER** | Bipolar macro (**−10…0 = LP**, **0…+10 = HP**, **0 = bypass**). **FILTER** CV sums 1:1 with the knob over the same range. |
-| **DECAY** | VCA envelope decay time. **DECAY** CV sums 1:1 with the knob (range **−10…+10**). |
-| **1 / 2** | **Timbre selector**: <br>**1 – Clean**: near-sine blend (sine + a touch of triangle) with minimal drive for round subs. <br>**2 – Music-Man-like**: **polyBLEP square+saw** blend, gentle **HP ~45 Hz** pre-stage, subtle **sub** (−1 oct), **tanh** waveshaper, and **LP ~6 kHz** post-stage for a warm, thick character. |
-
----
+| Control | Range (default) | Description |
+| --- | --- | --- |
+| TRIG (button) | - | Fires a note, like a trigger at the TRIG input. |
+| FILTER | -10..+10 (0) | Macro filter. Below 0: low-pass from 20 kHz down to 20 Hz. 0: bypass. Above 0: high-pass from 20 Hz up to 20 kHz. Resonance rises towards both ends. FILTER CV adds to the knob. |
+| DECAY | -10..+10 (0) | Decay time constant, from about 80 ms (-10) to 800 ms (+10). DECAY CV adds to the knob. |
+| 1 / 2 | 1 or 2 (1) | Timbre. 1: round, near-sine voice with light drive. 2: polyBLEP square and saw with sub, drive and fixed tone shaping. |
 
 ## Inputs
 
-- **TRIG** — Triggers the note on a rising edge (from jack or the front-panel button).  
-- **V/OCT** — 1 V/Oct **clamped to ±2 octaves** around the base note. If the cable is **unplugged**, the module **re-triggers** and returns to the default note. Internal reference uses **0 V = 440 Hz** with an offset to place the base pitch.  
-- **FILTER (CV)** — Adds to the **FILTER** knob in the **−10…+10** range.  
-- **DECAY (CV)** — Adds to the **DECAY** knob (range **−10…+10**).  
+| Input | Description |
+| --- | --- |
+| TRIG | Starts a note. A trigger fires when the voltage rises above 1 V; it must fall below 0.1 V before the next one. |
+| V/OCT | 1 V/Oct, clamped to +/-2 octaves around the default note (C2, about 65.4 Hz). Unplugging it retriggers the default note. |
+| FILTER | CV added to the FILTER knob, clamped to -10..+10. |
+| DECAY | CV added to the DECAY knob, clamped to -10..+10. Read when a note starts. |
+
+## Outputs
+
+| Output | Description |
+| --- | --- |
+| OUT | Mono audio, DC-blocked and soft-limited to about +/-5 V. |
+
+## Lights
+
+| Light | Shows |
+| --- | --- |
+| TRIG | Flashes on every note. |
+
+## Behavior
+
+- Triggers do not reset the oscillator phase, so repeated notes sound slightly different, like an analog voice.
+- Each trigger moves the level from where it is to the new note over a 2 ms S-curve: a retrigger never cuts the previous note, and the attack does not click.
+- The filter crossfades over 5 ms when it passes through the bypass point, so sweeping across the centre does not click. FILTER CV is smoothed (about 1 ms).
+
+## Patch ideas
+
+1. Clock or sequencer gate into TRIG, sequencer pitch into V/OCT.
+2. Short DECAY and timbre 1 for a tight minimal-techno sub; longer DECAY and timbre 2 for a growling line.
+3. Slow LFO (TL-LowF) into FILTER for movement; the high-pass side tightens the low end under a kick.
 
 ---
 
-## Output
-
-- **OUT** — Mono **±5 V** (10 Vpp), **DC-blocked** and normalized. The engine applies a short anti-click micro-attack (~0.5 ms) before the VCA.
-
----
-
-## Tuning & Range
-
-- **Default note (V/OCT unpatched)**: around **C2 ≈ 65.4 Hz** (derived from **0 V = 440 Hz** with **offset ≈ −2.75 V**).  
-- **V/Oct range**: input is **clamped to ±2 oct** (total span of 4 octaves).  
-
----
-
-## Bipolar Filter
-
-Behavior of the filter macro (knob + CV):
-
-- **0** → **Bypass**  
-- **−10…0** → **Low-Pass** (more negative = darker)  
-- **0…+10** → **High-Pass** (more positive = tighter low end)
-
-Implemented with LP/HP stages controlled by the same macro; at **0** both are bypassed.
-
----
-
-## Implementation Notes / Key Changes
-
-- **Free phase**: triggers **do not** reset oscillator phase (for natural variation).  
-- **Anti-click**: internal exponential attack ~**0.5 ms** from 0→1 to avoid start clicks.  
-- **Timbre 2**: pre **HP ~45 Hz**, **polyBLEP square+saw** mix, subtle sub, **tanh** shaper, and post **LP ~6 kHz**.  
-- **Safe output**: audio is **DC-filtered ~20 Hz** and limited to **±5 V**.  
-
----
-
-## Typical Use
-
-1. Patch a clock/trigger to **TRIG** or tap the button to audition.  
-2. For melodic lines, patch **V/OCT** (remember: ±2 oct max).  
-3. Set **DECAY** to taste (from percussive to sustained).  
-4. Choose **1/2** and sculpt with **FILTER** (negative = round LP, positive = tight HP).  
-5. Send **OUT** to your mixer/FX; external compression/saturation pairs nicely. *(Typical Rack audio levels: ±5 V).*  
-
----
-
-## Tips
-
-- In **mode 1 (Clean)**, keep **FILTER** near **0** or slightly negative for maximum sub punch.  
-- In **mode 2**, a gentle **HP** (**+1…+3**) tightens the low end and leaves room for the kick; the post **LP** already smooths top end.  
-
----
-
-*[⬅ Back to the modules index](../README.md)*
+[Back to module index](../README.md)

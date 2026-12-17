@@ -1,5 +1,7 @@
 #include "plugin.hpp"
-#include "../helpers/widgets/sliders.hpp"
+#include "tl/ui/panel.hpp"
+#include "tl/ui/sliders.hpp"
+#include "tl/dsp/lfo.hpp"
 
 struct TL_LowF : Module {
 	enum ParamId {
@@ -8,16 +10,16 @@ struct TL_LowF : Module {
 		FREQ_KNOB_PARAM,
 
 		// Multipliers
-		MULTIPLO1_PARAM,
-		MULTIPLO2_PARAM,
-		MULTIPLO3_PARAM,
-		MULTIPLO4_PARAM,
+		MULTIPLIER1_PARAM,
+		MULTIPLIER2_PARAM,
+		MULTIPLIER3_PARAM,
+		MULTIPLIER4_PARAM,
 
 		// Waves
-		ONDA1_PARAM,
-		ONDA2_PARAM,
-		ONDA3_PARAM,
-		ONDA4_PARAM,
+		WAVE1_PARAM,
+		WAVE2_PARAM,
+		WAVE3_PARAM,
+		WAVE4_PARAM,
 
 		PARAMS_LEN
 	};
@@ -60,16 +62,16 @@ struct TL_LowF : Module {
 		configParam(AMP_KNOB_PARAM, 0.f, 5.f, 2.5f, "Amplitude", " V");
 
 		// Multipliers
-		configSwitch(MULTIPLO1_PARAM, 0.f, 2.f, 0.f, "Multiplier 1", {"x1", "x2", "x3"});
-		configSwitch(MULTIPLO2_PARAM, 0.f, 2.f, 0.f, "Multiplier 2", {"x1", "x2", "x3"});
-		configSwitch(MULTIPLO3_PARAM, 0.f, 2.f, 0.f, "Multiplier 3", {"x1", "x2", "x3"});
-		configSwitch(MULTIPLO4_PARAM, 0.f, 2.f, 0.f, "Multiplier 4", {"x1", "x2", "x3"});
+		configSwitch(MULTIPLIER1_PARAM, 0.f, 2.f, 0.f, "Multiplier 1", {"x1", "x2", "x3"});
+		configSwitch(MULTIPLIER2_PARAM, 0.f, 2.f, 0.f, "Multiplier 2", {"x1", "x2", "x3"});
+		configSwitch(MULTIPLIER3_PARAM, 0.f, 2.f, 0.f, "Multiplier 3", {"x1", "x2", "x3"});
+		configSwitch(MULTIPLIER4_PARAM, 0.f, 2.f, 0.f, "Multiplier 4", {"x1", "x2", "x3"});
 
 		// Waves
-		configSwitch(ONDA1_PARAM, 0.f, 2.f, 0.f, "Wave 1", {"Sine", "Triangle", "Square"});
-		configSwitch(ONDA2_PARAM, 0.f, 2.f, 0.f, "Wave 2", {"Sine", "Triangle", "Square"});
-		configSwitch(ONDA3_PARAM, 0.f, 2.f, 0.f, "Wave 3", {"Sine", "Triangle", "Square"});
-		configSwitch(ONDA4_PARAM, 0.f, 2.f, 0.f, "Wave 4", {"Sine", "Triangle", "Square"});
+		configSwitch(WAVE1_PARAM, 0.f, 2.f, 0.f, "Wave 1", {"Sine", "Triangle", "Square"});
+		configSwitch(WAVE2_PARAM, 0.f, 2.f, 0.f, "Wave 2", {"Sine", "Triangle", "Square"});
+		configSwitch(WAVE3_PARAM, 0.f, 2.f, 0.f, "Wave 3", {"Sine", "Triangle", "Square"});
+		configSwitch(WAVE4_PARAM, 0.f, 2.f, 0.f, "Wave 4", {"Sine", "Triangle", "Square"});
 
 		// Inputs
 		configInput(AMP_CV_INPUT, "Amplitude CV");
@@ -80,29 +82,6 @@ struct TL_LowF : Module {
 		configOutput(OUT2_OUTPUT, "Channel 2");
 		configOutput(OUT3_OUTPUT, "Channel 3");
 		configOutput(OUT4_OUTPUT, "Channel 4");
-	}
-
-	static inline float triangleWave(float p) {
-		// p in [0, 1)
-		// output in [-1, 1]
-		return 1.f - 4.f * std::fabs(p - 0.5f);
-	}
-
-	static inline float squareWave(float p) {
-		return (p < 0.5f) ? 1.f : -1.f;
-	}
-
-	static inline float sineWave(float p) {
-		return std::sin(2.f * M_PI * p);
-	}
-
-	static inline float evalWave(int waveType, float p) {
-		switch (waveType) {
-			case 0:  return sineWave(p);
-			case 1:  return triangleWave(p);
-			case 2:  return squareWave(p);
-			default: return sineWave(p);
-		}
 	}
 
 	// Main cycle.
@@ -165,17 +144,17 @@ struct TL_LowF : Module {
 
 		// Read stepped params
 		int mults[4] = {
-			(int) (params[MULTIPLO1_PARAM].getValue() + 0.5f) + 1,
-			(int) (params[MULTIPLO2_PARAM].getValue() + 0.5f) + 1,
-			(int) (params[MULTIPLO3_PARAM].getValue() + 0.5f) + 1,
-			(int) (params[MULTIPLO4_PARAM].getValue() + 0.5f) + 1
+			(int) (params[MULTIPLIER1_PARAM].getValue() + 0.5f) + 1,
+			(int) (params[MULTIPLIER2_PARAM].getValue() + 0.5f) + 1,
+			(int) (params[MULTIPLIER3_PARAM].getValue() + 0.5f) + 1,
+			(int) (params[MULTIPLIER4_PARAM].getValue() + 0.5f) + 1
 		};
 
 		int waves[4] = {
-			(int) (params[ONDA1_PARAM].getValue() + 0.5f),
-			(int) (params[ONDA2_PARAM].getValue() + 0.5f),
-			(int) (params[ONDA3_PARAM].getValue() + 0.5f),
-			(int) (params[ONDA4_PARAM].getValue() + 0.5f)
+			(int) (params[WAVE1_PARAM].getValue() + 0.5f),
+			(int) (params[WAVE2_PARAM].getValue() + 0.5f),
+			(int) (params[WAVE3_PARAM].getValue() + 0.5f),
+			(int) (params[WAVE4_PARAM].getValue() + 0.5f)
 		};
 
 		static constexpr float phaseOffsets[4] = {
@@ -189,7 +168,7 @@ struct TL_LowF : Module {
 			float p = phase * mults[i] + phaseOffsets[i];
 			p -= (int) p;
 
-			float wave = evalWave(waves[i], p);     // [-1, 1]
+			float wave = tl::evalLfoWave(waves[i], p);     // [-1, 1]
 			float out = wave * amplitude;           // bipolar, peak = amplitude
 
 			outputs[outputIds[i]].setVoltage(out);
@@ -209,10 +188,7 @@ struct TL_LowFWidget : ModuleWidget {
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/TL_LowF.svg")));
 
 		// Screws
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		tl::ui::addPanelScrews(this);
 
 		// General controls
 		addParam(createParamCentered<Rogan1PSWhite>(mm2px(Vec(11.207, 25.205)), module, TL_LowF::AMP_KNOB_PARAM));
@@ -222,16 +198,16 @@ struct TL_LowFWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(36.313, 43.657)), module, TL_LowF::FREQ_CV_INPUT));
 
 		// Multipliers
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(8.188, 78.412)), module, TL_LowF::MULTIPLO1_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(37.613, 78.436)), module, TL_LowF::MULTIPLO2_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(8.179, 109.092)), module, TL_LowF::MULTIPLO3_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(37.594, 109.159)), module, TL_LowF::MULTIPLO4_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(8.188, 78.412)), module, TL_LowF::MULTIPLIER1_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(37.613, 78.436)), module, TL_LowF::MULTIPLIER2_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(8.179, 109.092)), module, TL_LowF::MULTIPLIER3_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(37.594, 109.159)), module, TL_LowF::MULTIPLIER4_PARAM));
 		
 		// Waves
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(16.121, 76.85)), module, TL_LowF::ONDA1_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(29.661, 76.8)), module, TL_LowF::ONDA2_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(16.124, 107.551)), module, TL_LowF::ONDA3_PARAM));
-		addParam(createParamCentered<MiniVSlider>(mm2px(Vec(29.651, 107.487)), module, TL_LowF::ONDA4_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(16.121, 76.85)), module, TL_LowF::WAVE1_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(29.661, 76.8)), module, TL_LowF::WAVE2_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(16.124, 107.551)), module, TL_LowF::WAVE3_PARAM));
+		addParam(createParamCentered<tl::ui::MiniVSlider>(mm2px(Vec(29.651, 107.487)), module, TL_LowF::WAVE4_PARAM));
 		
 		// Outputs
 		addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(10.242, 61.627)), module, TL_LowF::OUT1_OUTPUT));

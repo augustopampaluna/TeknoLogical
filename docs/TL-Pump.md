@@ -1,95 +1,54 @@
 # TL-Pump
 
-<img width="214" height="908" alt="Screenshot 2026-02-12 211905" src="https://github.com/user-attachments/assets/647e1f94-6325-47f2-a95e-f732187b419a" />
+<img height="580" alt="TL-Pump panel" src="https://github.com/user-attachments/assets/647e1f94-6325-47f2-a95e-f732187b419a" />
 
-A **trigger-driven volume shaper / ducking module** for VCV Rack 2.  
-TL-Pump applies predefined sidechain-style gain curves to incoming stereo audio. It is designed for tight, musical pumping effects in minimal and techno contexts.
-
-Instead of a traditional compressor with threshold and ratio controls, TL-Pump provides **four fixed envelope shapes** optimized for common kick lengths and groove styles.
+TL-Pump is a trigger-driven stereo ducker: each trigger runs one of four fixed sidechain-style gain curves on the audio passing through. There is no threshold or audio detection; the pumping follows the triggers.
 
 ---
 
-## 🎛️ Controls
+## Controls
 
-| Control | Description |
-|----------|-------------|
-| **SHAPE** | Selects one of four predefined volume curves. Each press advances sequentially through the shapes. The LED remains softly lit to indicate the active state. |
-| **TRIG (button)** | Manual trigger. Fires the envelope exactly like the trigger input. |
-| **DRY/WET** | Crossfade between original signal (Dry) and processed signal (Wet). Default = **100% Wet**. |
+| Control | Range (default) | Description |
+| --- | --- | --- |
+| SHAPE (button) | A, B, C, D (A) | Steps to the next curve. Saved with the patch. |
+| TRIG (button) | - | Fires the curve, like a trigger at the TRIG input. |
+| DRY/WET | 0..100% (100%) | Linear crossfade between the input and the ducked signal. Smoothed (about 5 ms). |
 
----
+## Inputs
 
-## 🔌 Inputs
+| Input | Description |
+| --- | --- |
+| L, R | Stereo audio. With R unpatched, L is used for both sides. |
+| TRIG | Fires the selected curve. A trigger fires when the voltage rises above 1 V; it must fall below 0.1 V before the next one. |
 
-- **L / R** — Stereo audio input.  
-- **TRIG** — Trigger/gate input. A rising edge activates the selected envelope shape.
+## Outputs
 
----
+| Output | Description |
+| --- | --- |
+| L, R | Ducked stereo audio. |
 
-## 🔈 Outputs
+## Lights
 
-- **L / R** — Stereo processed output.
+| Light | Shows |
+| --- | --- |
+| A, B, C, D | Selected curve. |
+| TRIG | Amount of ducking (brighter = lower gain). |
+| SHAPE | Lights while the button is pressed. |
 
----
+## Behavior
 
-## 📐 Envelope Shapes
+- A: down to -30 dB, hold 40 ms, then a 280 ms return that starts fast and eases in. For long kicks.
+- B: hold 40 ms, then a 200 ms return that starts slow and snaps back at the end. A sharper groove.
+- C: fades to silence over 350 ms and stays silent until the next trigger, or until another shape is selected. For rhythmic cuts.
+- D: hold 20 ms, then a 140 ms return. For short kicks.
+- Every trigger goes into the duck with an 8 ms S-curve from the current level, so retriggers do not click.
 
-### Shape 1 — Immediate Attack / Delayed Release (Long Kick)
+## Patch ideas
 
-- Instant drop in volume  
-- Short hold at minimum  
-- Smooth, musical return  
-- Ideal for longer kick tails  
-
-### Shape 2 — Immediate Attack / Snap Release
-
-- Similar to Shape 1  
-- Volume returns more abruptly  
-- Produces a sharper groove feel  
-
-### Shape 3 — One-Way Fade Out
-
-- Starts at full volume  
-- Fades smoothly to zero  
-- Does **not** return to full volume until the next trigger  
-- Useful for rhythmic gating and cuts  
-
-### Shape 4 — Immediate Attack / Fast Release (Short Kick)
-
-- Very quick drop  
-- Faster release than Shape 1  
-- Designed for tight, short kicks  
+1. Kick trigger into TRIG, a pad or bass bus through L/R, shape A or D to match the kick length.
+2. Shape C on a TL-Bool output for gated cuts.
+3. DRY/WET around 50% for a subtle pump on a full mix.
 
 ---
 
-## ⚙️ Behavior Notes
-
-- Envelopes trigger on **rising edge**.  
-- The envelope restarts immediately on retrigger.  
-- No threshold or audio detection is used — pumping is entirely trigger-based.  
-- DRY/WET performs a linear crossfade between original and shaped signal.  
-- Default state is fully Wet (100% effect).  
-- Designed for consistent rhythmic shaping rather than dynamic compression.
-
----
-
-## 🔁 Typical Use
-
-1. Patch stereo audio into **L/R**.  
-2. Send a kick trigger (or clocked trigger) into **TRIG**.  
-3. Select a **SHAPE** that matches your groove.  
-4. Keep **DRY/WET at 100%** for classic sidechain pumping.  
-5. Reduce DRY/WET for subtler movement.
-
----
-
-## 🛠️ Notes
-
-- TL-Pump is intentionally minimal and non-CV controlled.  
-- There is no threshold, ratio, or attack parameter by design.  
-- Works best when triggered by kick patterns or rhythmic pulses.  
-- Designed for live performance reliability and groove consistency.  
-
----
-
-[⬅ Back to Module Index](../README.md)
+[Back to module index](../README.md)

@@ -1,82 +1,48 @@
 # TL-Odd5
 
-<img width="361" height="758" alt="Captura de pantalla 2025-12-28 205419" src="https://github.com/user-attachments/assets/223f5412-6eda-4add-8398-42c21999d3ec" />
+<img height="580" alt="TL-Odd5 panel" src="https://github.com/user-attachments/assets/223f5412-6eda-4add-8398-42c21999d3ec" />
 
-A **triple odd-step voltage sequencer** for VCV Rack 2.  
-TL-Odd5 runs **three independent sequences of fixed odd lengths (3, 5, and 7 steps)**, designed to generate evolving, non-repeating patterns for minimal and hypnotic techno.
-
-Each row outputs a stepped CV sequence driven by its own trigger input, making TL-Odd5 suitable for melodic sequencing, modulation, and polyrhythmic control.
+TL-Odd5 is a triple CV sequencer with fixed odd lengths of 3, 5 and 7 steps. Each row has its own trigger and output, so the three rows phase against each other and against even-length patterns.
 
 ---
 
 ## Controls
 
-### Global
-
-| Control | Description |
-|--------|-------------|
-| **SPREAD** | Global voltage spread. Scales the range of all step voltages simultaneously, from subtle modulation to wide melodic movement. |
-| **RANDOM** | Changes the step advance behavior. When enabled, each trigger advances the sequence to a **random step** instead of moving to the next step in order. |
-
----
-
-### Step controls
-
-Each row has a fixed odd length and its own per-step voltage knobs:
-
-- **Row 1:** 3 steps  
-- **Row 2:** 5 steps  
-- **Row 3:** 7 steps  
-
-Step LEDs indicate the currently active position in each row.
-
----
+| Control | Range (default) | Description |
+| --- | --- | --- |
+| Step knobs (3 + 5 + 7) | -1..+1 (0) | Value of each step, scaled by SPREAD. |
+| SPREAD | 1..5 V (1 V) | Output range for all rows: a step at +1 outputs +SPREAD volts. |
+| RANDOM | Off/On (Off) | On: each trigger jumps to a random step of the row instead of the next one. |
 
 ## Inputs
 
-- **TRIGGERS (3x)** — One trigger input per row. Each rising edge advances that row.  
-  - **RANDOM off:** steps advance sequentially.  
-  - **RANDOM on:** the next step is chosen randomly within the row length.
-
-Rows run fully independently.
-
----
+| Input | Description |
+| --- | --- |
+| TRIGGERS (3) | One per row (3, 5, 7 steps). Each rising edge above 1 V advances that row; it rearms once the input is back at 0 V. An unpatched row does not move. |
 
 ## Outputs
 
-- **SEQUENCES (3x)** — Stepped CV output for each row, reflecting the voltage of the active step.
+| Output | Description |
+| --- | --- |
+| SEQUENCES (3) | CV of the current step of each row: step knob x SPREAD, so up to +/-5 V. |
+
+## Lights
+
+| Light | Shows |
+| --- | --- |
+| Step LEDs | Current step of each row. |
+
+## Behavior
+
+- Rows are independent; there is no reset, so they free-run and drift against each other.
+- RANDOM only changes which step comes next; the step values stay as set.
+
+## Patch ideas
+
+1. The same clock into all three triggers: a 3-5-7 polyrhythm that repeats every 105 steps.
+2. Row outputs into TL-Bass V/OCT (small SPREAD) and TL-Bass FILTER for an evolving line.
+3. Outputs into the P inputs of TL-Mixes to move three voices around the stereo field.
 
 ---
 
-## Behavior Notes
-
-- Each row advances only on its own trigger input.
-- Sequences loop continuously within their fixed odd length.
-- All step voltages are scaled by the global **SPREAD** control.
-- **RANDOM** affects step order only; step voltages remain unchanged.
-- No reset input: sequences are intended to free-run and naturally phase against each other.
-
----
-
-## Typical Use
-
-1. Patch clocks or triggers into each **TRIGGERS** input.
-2. Patch **SEQUENCES** outputs to pitch, filter cutoff, or modulation destinations.
-3. Set per-step voltages with the knobs.
-4. Adjust **SPREAD** to define the musical range.
-5. Enable **RANDOM** to introduce non-linear step movement.
-6. Let the odd step lengths phase over time for evolving patterns.
-
----
-
-## Notes
-
-- Fixed odd step lengths are intentional and non-configurable.
-- RANDOM introduces variation through step order, not voltage randomization.
-- Designed for musical drift rather than bar-aligned sequencing.
-- Pairs especially well with even-step sequencers for long-form variation.
-
----
-
-[⬅ Back to Module Index](../README.md)
-
+[Back to module index](../README.md)

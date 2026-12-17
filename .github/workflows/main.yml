@@ -1,0 +1,122 @@
+name: Build VCV Rack Plugin
+
+on:
+  push:
+    branches: [cross-compiling]
+  workflow_dispatch:
+  # Reused by release.yml to build a specific commit
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA or branch to build
+        type: string
+        required: true
+
+# A new push to the branch cancels the previous, still-running build
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RACK_SDK_VERSION: 2.6.6
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    # Never leave a hung runner going: a normal build takes a few minutes.
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: lin-x64
+            runner: ubuntu-latest
+            shell: bash
+          - target: win-x64
+            runner: windows-latest
+            shell: msys2 {0}
+          - target: mac-x64
+            runner: macos-15-intel
+            shell: bash
+          - target: mac-arm64
+            runner: macos-15
+            shell: bash
+
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          # jq comes from the runner's own PATH (mingw-w64-x86_64-jq is not
+          # reliable anymore since MSYS2 deprecated the MINGW64 environment).
+          # gcc stays on MINGW64 to match the CRT the Rack SDK is built with.
+          path-type: inherit
+          suppress-deprecation-warnings: msystem-mingw64
+          install: >-
+            make tar zip unzip zstd curl
+            mingw-w64-x86_64-gcc
+
+      - name: Show toolchain (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          which gcc make jq zstd tar unzip curl
+          gcc --version | head -1
+          jq --version
+
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y jq zstd
+
+      # jq and zstd come preinstalled on GitHub's macOS images. Only fall back to
+      # Homebrew when one is missing, without its slow self-update (that
+      # update is what hung the macos-15-intel job).
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          for tool in jq zstd; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+          jq --version
+          zstd --version
+
+      - name: Cache Rack SDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: Rack-SDK
+          key: rack-sdk-${{ env.RACK_SDK_VERSION }}-${{ matrix.target }}
+
+      - name: Download Rack SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o Rack-SDK.zip "https://vcvrack.com/downloads/Rack-SDK-${RACK_SDK_VERSION}-${{ matrix.target }}.zip"
+          unzip -q Rack-SDK.zip
+          rm Rack-SDK.zip
+
+      - name: Build plugin
+        run: make RACK_DIR=Rack-SDK -j4 dist
+
+      - name: Upload .vcvplugin
+        uses: actions/upload-artifact@v6
+        with:
+          name: TeknoLogical-${{ matrix.target }}
+          path: dist/*.vcvplugin
+          if-no-files-found: error
