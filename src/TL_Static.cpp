@@ -51,6 +51,13 @@ struct TL_Static : Module {
 	float mixX = 0.5f;
 	float mixY = 0.5f;
 
+	// Updated at control rate: which colors to generate (their own output is
+	// patched, or MIX is patched and gives them a weight) and the MIX weights.
+	enum Color { WHITE, PINK, BROWN, BLUE, COLORS };
+	bool needed[COLORS] = {true, true, true, true};
+	bool mixConnected = true;
+	tl::QuadMixWeights mixWeights;
+
 	TL_Static() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
@@ -68,9 +75,11 @@ struct TL_Static : Module {
 		configOutput(WHITE_OUTPUT, "White noise");
 
 		controlDivider.setDivision(CONTROL_DIVISION);
+		sampleRate = APP->engine->getSampleRate();
 		updateFilterCutoff(20000.f);
 		brownNoise.configure(sampleRate);
 		blueNoise.configure(sampleRate);
+		mixWeights = tl::bilinearMixWeights(mixX, mixY);
 	}
 
 	json_t* dataToJson() override {
@@ -91,6 +100,7 @@ struct TL_Static : Module {
 	}
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		Module::onSampleRateChange(e);
 		sampleRate = e.sampleRate;
 		lastCutoffHz = -1.f;
 		brownNoise.configure(sampleRate);
@@ -100,7 +110,8 @@ struct TL_Static : Module {
 		updateFilterCutoff(currentCutoffHz);
 	}
 
-	void onReset() override {
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
 		lastCutoffHz = -1.f;
 		pinkNoise.reset();
 		brownNoise.reset(sampleRate);
@@ -152,38 +163,42 @@ struct TL_Static : Module {
 		return clamp(x, -5.f, 5.f);
 	}
 
-	void process(const ProcessArgs& args) override {
-		if (args.sampleRate != sampleRate) {
-			sampleRate = args.sampleRate;
-			lastCutoffHz = -1.f;
-			brownNoise.configure(sampleRate);
-			blueNoise.configure(sampleRate);
-			controlDivider.reset();
-		}
+	void updateRouting() {
+		mixWeights = tl::bilinearMixWeights(mixX, mixY);
+		mixConnected = outputs[MIX_OUTPUT].isConnected();
+		const float weights[COLORS] = {mixWeights.topLeft, mixWeights.topRight, mixWeights.bottomLeft, mixWeights.bottomRight};
+		const int colorOutputs[COLORS] = {WHITE_OUTPUT, PINK_OUTPUT, BROWN_OUTPUT, BLUE_OUTPUT};
+		for (int i = 0; i < COLORS; ++i)
+			needed[i] = outputs[colorOutputs[i]].isConnected() || (mixConnected && weights[i] > 0.f);
+	}
 
+	void process(const ProcessArgs& args) override {
 		if (controlDivider.process()) {
 			currentCutoffHz = resolveCutoffHz();
 			currentVolume = resolveVolume();
 			updateFilterCutoff(currentCutoffHz);
+			updateRouting();
 		}
 
-		float white = 5.f * tl::randomBipolar();
-		float pink = 5.f * pinkNoise.process();
-		float brown = 5.f * brownNoise.process();
-		float blue = 5.f * blueNoise.process();
+		// Unused colors are skipped: their generator and filter simply pause.
+		float white = 0.f, pink = 0.f, brown = 0.f, blue = 0.f;
+		if (needed[WHITE])
+			white = clip5V(whiteFilter.process(5.f * tl::randomBipolar()) * currentVolume);
+		if (needed[PINK])
+			pink = clip5V(pinkFilter.process(5.f * pinkNoise.process()) * currentVolume);
+		if (needed[BROWN])
+			brown = clip5V(brownFilter.process(5.f * brownNoise.process()) * currentVolume);
+		if (needed[BLUE])
+			blue = clip5V(blueFilter.process(5.f * blueNoise.process()) * currentVolume);
 
-		white = clip5V(whiteFilter.process(white) * currentVolume);
-		pink = clip5V(pinkFilter.process(pink) * currentVolume);
-		brown = clip5V(brownFilter.process(brown) * currentVolume);
-		blue = clip5V(blueFilter.process(blue) * currentVolume);
-
-		tl::QuadMixWeights mixWeights = tl::bilinearMixWeights(mixX, mixY);
-
-		float mix = white * mixWeights.topLeft
-			+ pink * mixWeights.topRight
-			+ brown * mixWeights.bottomLeft
-			+ blue * mixWeights.bottomRight;
-		mix = clip5V(mix);
+		float mix = 0.f;
+		if (mixConnected) {
+			mix = white * mixWeights.topLeft
+				+ pink * mixWeights.topRight
+				+ brown * mixWeights.bottomLeft
+				+ blue * mixWeights.bottomRight;
+			mix = clip5V(mix);
+		}
 
 		outputs[WHITE_OUTPUT].setVoltage(white);
 		outputs[PINK_OUTPUT].setVoltage(pink);

@@ -2,6 +2,7 @@
 #include "tl/ui/panel.hpp"
 #include "tl/ui/sliders.hpp"
 #include "tl/dsp/pump_envelope.hpp"
+#include "tl/dsp/trigger_source.hpp"
 
 struct TL_Pump : Module {
 	enum ParamId {
@@ -33,16 +34,18 @@ struct TL_Pump : Module {
 
 	int shapeIndex = 0;
 	dsp::SchmittTrigger shapeTrig;
-	dsp::SchmittTrigger manualTrig;
-	dsp::SchmittTrigger inputTrig;
+	tl::TriggerSource trigger;  // jack or manual button
 	tl::PumpEnvelope envelope;
 	tl::OnePoleSmoother dryWetSmoother{1.f};
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 	TL_Pump() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-		configParam(SHAPE_PARAM, 0.f, 1.f, 0.f, "Shape");
-		configParam(TRIGGER_MANUAL_PARAM, 0.f, 1.f, 0.f, "Trigger");
+		configButton(SHAPE_PARAM, "Shape (A, B, C, D)");
+		configButton(TRIGGER_MANUAL_PARAM, "Trigger");
 		configParam(DRYWET_PARAM, 0.f, 1.f, 1.f, "Dry/Wet");
 
 		configInput(TRIGGER_INPUT, "Trigger");
@@ -51,9 +54,12 @@ struct TL_Pump : Module {
 
 		configOutput(OUT_L_OUTPUT, "Out L");
 		configOutput(OUT_R_OUTPUT, "Out R");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
-	void onReset() override {
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
 		shapeIndex = 0;
 		envelope.reset();
 		dryWetSmoother.reset(params[DRYWET_PARAM].getValue());
@@ -76,13 +82,7 @@ struct TL_Pump : Module {
 		if (shapeTrig.process(params[SHAPE_PARAM].getValue()))
 			shapeIndex = (shapeIndex + 1) & 3;
 
-		bool trig = false;
-		if (manualTrig.process(params[TRIGGER_MANUAL_PARAM].getValue()))
-			trig = true;
-		if (inputs[TRIGGER_INPUT].isConnected() && inputTrig.process(inputs[TRIGGER_INPUT].getVoltage()))
-			trig = true;
-
-		if (trig)
+		if (trigger.process(inputs[TRIGGER_INPUT].getVoltage(), params[TRIGGER_MANUAL_PARAM].getValue()))
 			envelope.trigger(shapeIndex);
 
 		float gain = envelope.process(shapeIndex, args.sampleTime);
@@ -99,6 +99,9 @@ struct TL_Pump : Module {
 
 		outputs[OUT_L_OUTPUT].setVoltage(outL);
 		outputs[OUT_R_OUTPUT].setVoltage(outR);
+
+		if (!lightDivider.process())
+			return;
 
 		lights[LED_A_LIGHT].setBrightness(shapeIndex == 0 ? 1.f : 0.f);
 		lights[LED_B_LIGHT].setBrightness(shapeIndex == 1 ? 1.f : 0.f);

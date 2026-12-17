@@ -1,7 +1,5 @@
-#include <tuple>
 #include "plugin.hpp"
 #include "tl/ui/panel.hpp"
-#include "rack.hpp"
 #include "tl/dsp/dsp_utils.hpp"
 #include "tl/dsp/sample_player.hpp"
 #include "../res/samples/kick.h"
@@ -9,8 +7,35 @@
 #include "../res/samples/clap.h"
 #include "../res/samples/openhat.h"
 #include "../res/samples/closedhat.h"
-using namespace rack;
 
+
+// Ids and sample of one drum voice. Plain aggregate, so the table in TL_Drum5
+// can be brace-initialized (C++11).
+struct DrumVoiceIds {
+	int triggerInput;
+	int volumeParam;
+	int pushParam;
+	int filterParam;
+	int decayParam;
+	int linkParam;
+	int panParam;
+	int output;
+	int light;
+	const int16_t* sampleData;
+	int sampleLength;
+};
+
+// One drum voice: trigger, fixed sample, decay envelope, PUSH boost, macro
+// filter (LP left / HP right), volume, individual out and pan into the mix.
+struct DrumVoice {
+	DrumVoiceIds ids;
+	dsp::SchmittTrigger trigger;
+	tl::Int16SampleVoice voice;
+	tl::DecayEnvelope envelope;
+	tl::CachedLowPass lowFilter;
+	tl::CachedHighPass highFilter;
+	float level = 0.f;  // last output sample, for the LED
+};
 
 // General structure.
 struct TL_Drum5 : Module {
@@ -75,33 +100,51 @@ struct TL_Drum5 : Module {
 		LIGHTS_LEN
 	};
 
-// --------------------   Set initial values  ------------------------------------
-    dsp::SchmittTrigger trigKick, trigClap, trigSnare, trigClosedHat, trigOpenHat;
+// --------------------   Voices  -----------------------------------------------
+	static constexpr int VOICES = 5;
 
-	tl::Int16SampleVoice kick, clap, snare, closedHat, openHat;
-	tl::CachedLowPass kickLowFilter, clapLowFilter, snareLowFilter, closedHatLowFilter, openHatLowFilter;
-	tl::CachedHighPass kickHighFilter, clapHighFilter, snareHighFilter, closedHatHighFilter, openHatHighFilter;
+	// Mix order: kick, snare, clap, closed hat, open hat.
+	DrumVoice voices[VOICES];
 
-
-	tl::DecayEnvelope kickEnvelope, clapEnvelope, snareEnvelope, closedHatEnvelope, openHatEnvelope;
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 // --------------------   Config module  -----------------------------------------
 	TL_Drum5() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
-		
-		// PUSH.
-		configParam(PUSH_CL_PARAM, 0.f, 1.f, 0.f, "Push");
-		configParam(PUSH_CH_PARAM, 0.f, 1.f, 0.f, "Push");
-		configParam(PUSH_KK_PARAM, 0.f, 1.f, 0.f, "Push");
-		configParam(PUSH_OH_PARAM, 0.f, 1.f, 0.f, "Push");
-		configParam(PUSH_SN_PARAM, 0.f, 1.f, 0.f, "Push");
 
-		// LINK.
-		configParam(LINK_CL_PARAM, 0.f, 1.f, 0.f, "Link");
-		configParam(LINK_CH_PARAM, 0.f, 1.f, 0.f, "Link");
-		configParam(LINK_KK_PARAM, 0.f, 1.f, 0.f, "Link");
-		configParam(LINK_OH_PARAM, 0.f, 1.f, 0.f, "Link");
-		configParam(LINK_SN_PARAM, 0.f, 1.f, 0.f, "Link");
+		const DrumVoiceIds ids[VOICES] = {
+			{IN_KK_INPUT, VOL_KK_PARAM, PUSH_KK_PARAM, FILTER_KK_PARAM, DECAY_KK_PARAM, LINK_KK_PARAM, PAN_KK_PARAM,
+				OUT_KK_OUTPUT, LED_KK_LIGHT, kick_sample, kick_sample_len},
+			{IN_SN_INPUT, VOL_SN_PARAM, PUSH_SN_PARAM, FILTER_SN_PARAM, DECAY_SN_PARAM, LINK_SN_PARAM, PAN_SN_PARAM,
+				OUT_SN_OUTPUT, LED_SN_LIGHT, snare_sample, snare_sample_len},
+			{IN_CL_INPUT, VOL_CL_PARAM, PUSH_CL_PARAM, FILTER_CL_PARAM, DECAY_CL_PARAM, LINK_CL_PARAM, PAN_CL_PARAM,
+				OUT_CL_OUTPUT, LED_CL_LIGHT, clap_sample, clap_sample_len},
+			{IN_CH_INPUT, VOL_CH_PARAM, PUSH_CH_PARAM, FILTER_CH_PARAM, DECAY_CH_PARAM, LINK_CH_PARAM, PAN_CH_PARAM,
+				OUT_CH_OUTPUT, LED_CH_LIGHT, closedhat_sample, closedhat_sample_len},
+			{IN_OH_INPUT, VOL_OH_PARAM, PUSH_OH_PARAM, FILTER_OH_PARAM, DECAY_OH_PARAM, LINK_OH_PARAM, PAN_OH_PARAM,
+				OUT_OH_OUTPUT, LED_OH_LIGHT, openhat_sample, openhat_sample_len},
+		};
+		for (int v = 0; v < VOICES; ++v)
+			voices[v].ids = ids[v];
+		lightDivider.setDivision(LIGHT_DIVISION);
+
+		static const std::vector<std::string> offOnLabels = {"Off", "On"};
+
+		// PUSH.
+		configSwitch(PUSH_CL_PARAM, 0.f, 1.f, 0.f, "Push", offOnLabels);
+		configSwitch(PUSH_CH_PARAM, 0.f, 1.f, 0.f, "Push", offOnLabels);
+		configSwitch(PUSH_KK_PARAM, 0.f, 1.f, 0.f, "Push", offOnLabels);
+		configSwitch(PUSH_OH_PARAM, 0.f, 1.f, 0.f, "Push", offOnLabels);
+		configSwitch(PUSH_SN_PARAM, 0.f, 1.f, 0.f, "Push", offOnLabels);
+
+		// LINK: on = the voice leaves the stereo mix (individual out only).
+		configSwitch(LINK_CL_PARAM, 0.f, 1.f, 0.f, "Link", offOnLabels);
+		configSwitch(LINK_CH_PARAM, 0.f, 1.f, 0.f, "Link", offOnLabels);
+		configSwitch(LINK_KK_PARAM, 0.f, 1.f, 0.f, "Link", offOnLabels);
+		configSwitch(LINK_OH_PARAM, 0.f, 1.f, 0.f, "Link", offOnLabels);
+		configSwitch(LINK_SN_PARAM, 0.f, 1.f, 0.f, "Link", offOnLabels);
 
 		// PAN.
 		configParam(PAN_CL_PARAM, -1.f, 1.f, 0.f, "Pan");
@@ -152,85 +195,58 @@ struct TL_Drum5 : Module {
 
 // --------------------   Functions  ---------------------------------------------
 
-	// Process per channel.
-	std::tuple<float, float> processChannel(int trigger_in, int vol_in, int push_in, int filter_in, int decay_in, 
-										int link_in, dsp::SchmittTrigger& schmittTrig, tl::Int16SampleVoice& voice, tl::DecayEnvelope& envelope,
-										float sampleRate, tl::CachedLowPass& lowFilter, tl::CachedHighPass& highFilter, 
-										int individual_out, int led_out, int pan_in, float mixLeft, float mixRight, 
-										const int16_t* sample_data, int sample_len) {		
-		// Get input values.
-		float trigger = inputs[trigger_in].getVoltage();
-		float volume = params[vol_in].getValue();
-		float push = params[push_in].getValue();
-		float filter = params[filter_in].getValue();
-		float decay = params[decay_in].getValue();
-		float link = params[link_in].getValue();
-		float pan = params[pan_in].getValue();
-		
-		// Trigger plays samples.
-        if (schmittTrig.process(trigger)) 
-		{voice.trigger(sample_data, sample_len, sampleRate); envelope.trigger(decay, sampleRate);}
+	// One voice for one sample: individual out, LED, and (unless LINK is on) the
+	// panned signal added to the stereo mix.
+	void processVoice(DrumVoice& v, float sampleRate, float& mixLeft, float& mixRight) {
+		const DrumVoiceIds& id = v.ids;
+		float volume = params[id.volumeParam].getValue();
+		float push = params[id.pushParam].getValue();
+		float filter = params[id.filterParam].getValue();
+		float decay = params[id.decayParam].getValue();
+		float link = params[id.linkParam].getValue();
+		float pan = params[id.panParam].getValue();
 
-		// Sample processors.
-		float sample = voice.step();
-		sample *= envelope.process(); 
-		
+		// Trigger plays the sample from the start.
+		if (v.trigger.process(inputs[id.triggerInput].getVoltage())) {
+			v.voice.trigger(id.sampleData, id.sampleLength, sampleRate);
+			v.envelope.trigger(decay, sampleRate);
+		}
+
+		float sample = v.voice.step();
+		sample *= v.envelope.process();
+
 		sample = tl::applyBoost(sample, push);
-		sample = lowFilter.process(sample, filter, sampleRate);
-		sample = highFilter.process(sample, filter, sampleRate);
-		sample = tl::applyVolume(sample, volume);		
-		
-		outputs[individual_out].setVoltage(sample * 5.f);
-		lights[led_out].setBrightness(std::fabs(sample));
-		if (link == 0.f) 
-		{
+		sample = v.lowFilter.process(sample, filter, sampleRate);
+		sample = v.highFilter.process(sample, filter, sampleRate);
+		sample = tl::applyVolume(sample, volume);
+
+		outputs[id.output].setVoltage(sample * 5.f);
+		v.level = sample;
+
+		if (link == 0.f) {
 			float masterLeft, masterRight;
 			tl::applyPan(sample, pan, masterLeft, masterRight);
 			mixLeft += masterLeft;
 			mixRight += masterRight;
 		}
-
-        return std::make_tuple(mixLeft, mixRight);
-    }
-
+	}
 
 // --------------------   Main cycle logic  --------------------------------------
 	void process(const ProcessArgs& args) override {
-		float sampleRate = args.sampleRate;  // Get sample rate from VCV.
-
-		// Stereo mix initial values.
 		float mixLeft = 0.f;
 		float mixRight = 0.f;
 
-		// Kick.
-		std::tie(mixLeft, mixRight) = processChannel(IN_KK_INPUT, VOL_KK_PARAM, PUSH_KK_PARAM, FILTER_KK_PARAM, DECAY_KK_PARAM, 
-			LINK_KK_PARAM, trigKick, kick, kickEnvelope, sampleRate, kickLowFilter, kickHighFilter, OUT_KK_OUTPUT, LED_KK_LIGHT, 
-			PAN_KK_PARAM, mixLeft, mixRight, kick_sample, kick_sample_len);
-			
-		// Snare.
-		std::tie(mixLeft, mixRight) = processChannel(IN_SN_INPUT, VOL_SN_PARAM, PUSH_SN_PARAM, FILTER_SN_PARAM, DECAY_SN_PARAM, 
-			LINK_SN_PARAM, trigSnare, snare, snareEnvelope, sampleRate, snareLowFilter, snareHighFilter, OUT_SN_OUTPUT, LED_SN_LIGHT, 
-			PAN_SN_PARAM, mixLeft, mixRight, snare_sample, snare_sample_len);
+		for (int v = 0; v < VOICES; ++v)
+			processVoice(voices[v], args.sampleRate, mixLeft, mixRight);
 
-		// Clap.
-		std::tie(mixLeft, mixRight) = processChannel(IN_CL_INPUT, VOL_CL_PARAM, PUSH_CL_PARAM, FILTER_CL_PARAM, DECAY_CL_PARAM, 
-			LINK_CL_PARAM, trigClap, clap, clapEnvelope, sampleRate, clapLowFilter, clapHighFilter, OUT_CL_OUTPUT, LED_CL_LIGHT, 
-			PAN_CL_PARAM, mixLeft, mixRight, clap_sample, clap_sample_len);
+		if (lightDivider.process()) {
+			for (int v = 0; v < VOICES; ++v)
+				lights[voices[v].ids.light].setBrightness(std::fabs(voices[v].level));
+		}
 
-		// Closed Hat.
-		std::tie(mixLeft, mixRight) = processChannel(IN_CH_INPUT, VOL_CH_PARAM, PUSH_CH_PARAM, FILTER_CH_PARAM, DECAY_CH_PARAM, 
-			LINK_CH_PARAM, trigClosedHat, closedHat, closedHatEnvelope, sampleRate, closedHatLowFilter, closedHatHighFilter, 
-			OUT_CH_OUTPUT, LED_CH_LIGHT, PAN_CH_PARAM, mixLeft, mixRight, closedhat_sample, closedhat_sample_len);
-
-		// Open Hat.
-		std::tie(mixLeft, mixRight) = processChannel(IN_OH_INPUT, VOL_OH_PARAM, PUSH_OH_PARAM, FILTER_OH_PARAM, DECAY_OH_PARAM, 
-			LINK_OH_PARAM, trigOpenHat, openHat, openHatEnvelope, sampleRate, openHatLowFilter, openHatHighFilter, OUT_OH_OUTPUT, 
-			LED_OH_LIGHT, PAN_OH_PARAM, mixLeft, mixRight, openhat_sample, openhat_sample_len);
-
-        // Stereo Outs, rescaled and soft-limited to +/-5 V audio levels.
+		// Stereo outs, rescaled and soft-limited to +/-5 V audio levels.
 		outputs[OUT_L_OUTPUT].setVoltage(tl::softLimit5V(mixLeft * 5.f));
 		outputs[OUT_R_OUTPUT].setVoltage(tl::softLimit5V(mixRight * 5.f));
-
 	}
 };
 

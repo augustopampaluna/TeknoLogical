@@ -1,8 +1,8 @@
 #include "plugin.hpp"
 #include "tl/ui/panel.hpp"
-#include "rack.hpp"
 #include "tl/dsp/rt_handoff.hpp"
 #include "tl/dsp/dsp_utils.hpp"
+#include "tl/dsp/trigger_source.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -13,7 +13,6 @@
 #include <cstdlib>
 #include <osdialog.h>
 
-using namespace rack;
 
 struct TL_Deck : Module {
 	enum ParamId {
@@ -65,10 +64,8 @@ struct TL_Deck : Module {
 	// Playback position (0..1) published by the audio thread for the display.
 	std::atomic<float> displayPosition;
 
-	dsp::SchmittTrigger playButtonTrigger;
-	dsp::SchmittTrigger playCvTrigger;
-	dsp::SchmittTrigger stopButtonTrigger;
-	dsp::SchmittTrigger stopCvTrigger;
+	tl::TriggerSource playTrigger;  // Play CV or button
+	tl::TriggerSource stopTrigger;  // Stop CV or button
 
 	// Audio-thread state.
 	// Main voice: starts at frame 0, at full level, on the exact sample of the
@@ -87,6 +84,10 @@ struct TL_Deck : Module {
 	tl::OnePoleSmoother volSmoother;
 	bool volSmootherReady = false;
 
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
+
 	static constexpr float FADE_TIME = 0.003f;   // stop / retrigger / end-of-file fade (s)
 	static constexpr float VOLUME_TAU = 0.005f;  // volume smoothing time constant (s)
 
@@ -94,9 +95,10 @@ struct TL_Deck : Module {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
 		configParam(KNOB_VOL_PARAM, 0.f, 1.f, 0.8f, "Volume");
-		configParam(LATCH_LOAD_PARAM, 0.f, 1.f, 0.f, "Load");
-		configParam(LATCH_PLAY_PARAM, 0.f, 1.f, 0.f, "Play");
-		configParam(LATCH_STOP_PARAM, 0.f, 1.f, 0.f, "Stop");
+		configButton(LATCH_LOAD_PARAM, "Load WAV");
+		configButton(LATCH_PLAY_PARAM, "Play");
+		configButton(LATCH_STOP_PARAM, "Stop");
+		// No control on the panel; kept so saved patches keep their param order.
 		configParam(SCREEN_PARAM, 0.f, 1.f, 0.f, "Screen");
 
 		configInput(CV_PLAY_INPUT, "Play CV");
@@ -105,6 +107,8 @@ struct TL_Deck : Module {
 
 		configOutput(L_OUT_OUTPUT, "Left Out");
 		configOutput(R_OUT_OUTPUT, "Right Out");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 	// UI thread: peak cache for the waveform display.
@@ -266,10 +270,8 @@ struct TL_Deck : Module {
 		if (sample.update())
 			cutPlayback();
 
-		const bool playTrig = playButtonTrigger.process(params[LATCH_PLAY_PARAM].getValue())
-			|| playCvTrigger.process(inputs[CV_PLAY_INPUT].getVoltage());
-		const bool stopTrig = stopButtonTrigger.process(params[LATCH_STOP_PARAM].getValue())
-			|| stopCvTrigger.process(inputs[CV_STOP_INPUT].getVoltage());
+		const bool playTrig = playTrigger.process(inputs[CV_PLAY_INPUT].getVoltage(), params[LATCH_PLAY_PARAM].getValue());
+		const bool stopTrig = stopTrigger.process(inputs[CV_STOP_INPUT].getVoltage(), params[LATCH_STOP_PARAM].getValue());
 
 		if (playTrig)
 			startPlayback(args.sampleTime);
@@ -351,6 +353,9 @@ struct TL_Deck : Module {
 
 		outputs[L_OUT_OUTPUT].setVoltage(outL);
 		outputs[R_OUT_OUTPUT].setVoltage(outR);
+
+		if (!lightDivider.process())
+			return;
 
 		const float loadedBright = (data && !data->left.empty()) ? 1.f : 0.f;
 		const float playBright = playing ? 1.f : 0.f;

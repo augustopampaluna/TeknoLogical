@@ -1,56 +1,52 @@
 # TL-Bass
 
-<img width="136" height="581" alt="docu_bass" src="https://github.com/user-attachments/assets/5289203c-840d-498c-b15e-f5150527e039" />
+<img height="580" alt="TL-Bass panel" src="https://github.com/user-attachments/assets/5289203c-840d-498c-b15e-f5150527e039" />
 
-TL-Bass is a minimal trigger-driven bass voice for VCV Rack. It provides one-shot triggering, a 1 V/Oct input, two timbre modes, and a bipolar macro filter where 0 is bypass, negative values are low-pass, and positive values are high-pass.
-
-The output is treated as normal Rack audio: nominal +/-5 V after DC blocking and soft limiting.
+TL-Bass is a trigger-driven mono bass voice: one-shot notes with a decay envelope, 1 V/Oct pitch, two timbres and a bipolar macro filter (low-pass to the left, bypass at the centre, high-pass to the right).
 
 ---
 
 ## Controls
 
-| Control | Description |
-| --- | --- |
-| **TRIG** | Fires a one-shot note. Same behavior as a rising edge at the TRIG input. |
-| **FILTER** | Bipolar macro filter. -10..0 is low-pass, 0 is bypass, and 0..+10 is high-pass. FILTER CV sums with the knob. |
-| **DECAY** | VCA envelope decay time. DECAY CV sums with the knob and is clamped to the same -10..+10 range. |
-| **1 / 2** | Timbre selector. Mode 1 is a round near-sine voice. Mode 2 blends polyBLEP square and saw with sub, drive, and fixed tone shaping. |
-
----
+| Control | Range (default) | Description |
+| --- | --- | --- |
+| TRIG (button) | - | Fires a note, like a trigger at the TRIG input. |
+| FILTER | -10..+10 (0) | Macro filter. Below 0: low-pass from 20 kHz down to 20 Hz. 0: bypass. Above 0: high-pass from 20 Hz up to 20 kHz. Resonance rises towards both ends. FILTER CV adds to the knob. |
+| DECAY | -10..+10 (0) | Decay time constant, from about 80 ms (-10) to 800 ms (+10). DECAY CV adds to the knob. |
+| 1 / 2 | 1 or 2 (1) | Timbre. 1: round, near-sine voice with light drive. 2: polyBLEP square and saw with sub, drive and fixed tone shaping. |
 
 ## Inputs
 
-- **TRIG** - Rising edge trigger input.
-- **V/OCT** - 1 V/Oct input clamped to +/-2 octaves around the base note.
-- **FILTER CV** - Adds to the FILTER knob.
-- **DECAY CV** - Adds to the DECAY knob.
+| Input | Description |
+| --- | --- |
+| TRIG | Starts a note. A trigger fires when the voltage rises above 1 V; it must fall below 0.1 V before the next one. |
+| V/OCT | 1 V/Oct, clamped to +/-2 octaves around the default note (C2, about 65.4 Hz). Unplugging it retriggers the default note. |
+| FILTER | CV added to the FILTER knob, clamped to -10..+10. |
+| DECAY | CV added to the DECAY knob, clamped to -10..+10. Read when a note starts. |
 
-If V/OCT is unplugged after being connected, the module retriggers and returns to its default note.
+## Outputs
 
----
+| Output | Description |
+| --- | --- |
+| OUT | Mono audio, DC-blocked and soft-limited to about +/-5 V. |
 
-## Output
+## Lights
 
-- **OUT** - Mono audio output, DC-blocked and soft-limited to nominal +/-5 V.
+| Light | Shows |
+| --- | --- |
+| TRIG | Flashes on every note. |
 
----
+## Behavior
 
-## Tuning and Range
+- Triggers do not reset the oscillator phase, so repeated notes sound slightly different, like an analog voice.
+- Each trigger moves the level from where it is to the new note over a 2 ms S-curve: a retrigger never cuts the previous note, and the attack does not click.
+- The filter crossfades over 5 ms when it passes through the bypass point, so sweeping across the centre does not click. FILTER CV is smoothed (about 1 ms).
 
-- Default unpatched note is around C2, derived from 0 V = 440 Hz with an internal offset.
-- V/OCT input is clamped to +/-2 octaves.
-- Triggers do not reset oscillator phase, which keeps repeated bass hits slightly more natural.
+## Patch ideas
 
----
-
-## Typical Use
-
-1. Patch a clock or trigger to **TRIG**, or tap the button to audition.
-2. Patch a sequencer to **V/OCT** for bass lines.
-3. Set **DECAY** for percussive or longer notes.
-4. Choose timbre **1** or **2**.
-5. Use **FILTER** to round the sound with low-pass or tighten the low end with high-pass.
+1. Clock or sequencer gate into TRIG, sequencer pitch into V/OCT.
+2. Short DECAY and timbre 1 for a tight minimal-techno sub; longer DECAY and timbre 2 for a growling line.
+3. Slow LFO (TL-LowF) into FILTER for movement; the high-pass side tightens the low end under a kick.
 
 ---
 

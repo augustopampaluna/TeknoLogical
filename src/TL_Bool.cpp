@@ -40,6 +40,9 @@ struct TL_Bool : Module {
 
 	bool prevRaw[OUTPUTS_LEN] = {};
 	bool passLatch[OUTPUTS_LEN] = { true, true, true, true, true, true };
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 	TL_Bool() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -60,6 +63,8 @@ struct TL_Bool : Module {
 		configOutput(OUT_NOR_OUTPUT, "NOR");
 		configOutput(OUT_XOR_OUTPUT, "XOR");
 		configOutput(OUT_XNOR_OUTPUT, "XNOR");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 	bool applyProbabilityLatch(int outId, bool rawTrue, float p) {
@@ -94,9 +99,13 @@ struct TL_Bool : Module {
 		const bool A = swA || jackA;
 		const bool B = swB || jackB;
 
+		const bool updateLights = lightDivider.process();
+
 		// Tiny LEDs: indicate ONLY the switch state
-		lights[LED_A_LIGHT].setBrightness(swA ? 1.f : 0.f);
-		lights[LED_B_LIGHT].setBrightness(swB ? 1.f : 0.f);
+		if (updateLights) {
+			lights[LED_A_LIGHT].setBrightness(swA ? 1.f : 0.f);
+			lights[LED_B_LIGHT].setBrightness(swB ? 1.f : 0.f);
+		}
 
 		// Raw logic evaluation
 		const bool rawAND  = (A && B);
@@ -120,7 +129,8 @@ struct TL_Bool : Module {
 		// Helper: set gate voltage and corresponding LED
 		auto setGate = [&](int outId, int lightId, bool high) {
 			outputs[outId].setVoltage(high ? 10.f : 0.f);
-			lights[lightId].setBrightness(high ? 1.f : 0.f);
+			if (updateLights)
+				lights[lightId].setBrightness(high ? 1.f : 0.f);
 		};
 
 		setGate(OUT_AND_OUTPUT,  LED_AND_LIGHT,  outAND);

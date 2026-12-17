@@ -5,6 +5,104 @@
 
 extern Model* modelTL_Reseter;
 
+// Ids of one Seq4 track. Plain aggregate, so it can be brace-initialized (C++11).
+struct StepTrackIds {
+	int firstStepParam;
+	int lengthParam;
+	int reverseParam;
+	int clockInput;
+	int lengthInput;
+	int reverseInput;
+	int output;
+	int firstRingLight;
+	int firstStepLed;
+	int firstMiniLed;
+	int shortLength;  // steps with the length switch off
+	int longLength;   // steps with the length switch on (also the number of step buttons)
+};
+
+// One Seq4 track: a row of on/off steps advanced by a clock trigger, forward
+// or reversed, with a two-way length switch. A rising edge on the length or
+// reverse CV toggles that switch, and the switch on the panel shows the
+// result. Every clock that lands on an active step fires a 1 ms, 10 V gate.
+struct StepTrack {
+	static constexpr int MAX_STEPS = 16;
+
+	StepTrackIds ids;
+	bool latch[MAX_STEPS] = {};
+	bool clockHigh = false;
+	bool lengthState = false;
+	bool reverseState = false;
+	int currentStep = 0;
+	dsp::SchmittTrigger clockTrigger;
+	dsp::SchmittTrigger lengthCvTrigger;
+	dsp::SchmittTrigger reverseCvTrigger;
+	dsp::PulseGenerator gatePulse;
+
+	int totalSteps() const {
+		return lengthState ? ids.longLength : ids.shortLength;
+	}
+
+	// The switches show the toggled state; write only when it changed.
+	static void setIfChanged(engine::Param& param, float value) {
+		if (param.getValue() != value)
+			param.setValue(value);
+	}
+
+	// Steps, clock level and the length/reverse switches with their CV toggles.
+	void readControls(Module& m) {
+		for (int i = 0; i < ids.longLength; i++)
+			latch[i] = m.params[ids.firstStepParam + i].getValue() == 1.0f;
+
+		clockHigh = m.inputs[ids.clockInput].getVoltage() >= 1.0f;
+
+		lengthState = m.params[ids.lengthParam].getValue() == 1.0f;
+		if (lengthCvTrigger.process(m.inputs[ids.lengthInput].getVoltage()))
+			lengthState = !lengthState;
+		setIfChanged(m.params[ids.lengthParam], lengthState ? 1.0f : 0.0f);
+
+		reverseState = m.params[ids.reverseParam].getValue() == 1.0f;
+		if (reverseCvTrigger.process(m.inputs[ids.reverseInput].getVoltage()))
+			reverseState = !reverseState;
+		setIfChanged(m.params[ids.reverseParam], reverseState ? 1.0f : 0.0f);
+	}
+
+	// Back to the first step (the last one when reversed), gate off.
+	void reset() {
+		gatePulse.reset();
+		currentStep = reverseState ? (totalSteps() - 1) : 0;
+	}
+
+	// Advance on a clock edge and return the gate output voltage.
+	float process(float sampleTime) {
+		const int total = totalSteps();
+		if (clockTrigger.process(clockHigh)) {
+			if (reverseState)
+				currentStep = (currentStep - 1 + total) % total;
+			else
+				currentStep = (currentStep + 1) % total;
+
+			if (latch[currentStep])
+				gatePulse.trigger(1e-3f);
+		}
+		return gatePulse.process(sampleTime) ? 10.f : 0.f;
+	}
+
+	void writeStepLeds(Module& m) const {
+		for (int i = 0; i < ids.longLength; ++i)
+			m.lights[ids.firstStepLed + i].setBrightness(latch[i] ? 1.0f : 0.0f);
+	}
+
+	// Ring LED and mini LED of the current step.
+	void writeRing(Module& m) const {
+		for (int i = 0; i < ids.longLength; ++i) {
+			const float active = (i == currentStep) ? 1.f : 0.f;
+			m.lights[ids.firstRingLight + i].setBrightness(active);
+			m.lights[ids.firstMiniLed + i].setBrightness(active);
+		}
+	}
+};
+
 // Main module class for a dual trigger sequencer (A: 4/8 steps, B: 8/16 steps).
 struct TL_Seq4 : Module {
 // --------------------   UI enums / parameter & I/O indices  --------------------
@@ -148,89 +246,44 @@ struct TL_Seq4 : Module {
 	};
 
 // --------------------   Runtime state / edge detectors  ------------------------
+	StepTrack trackA;  // 4 / 8 steps
+	StepTrack trackB;  // 8 / 16 steps
+
+	// --- Expander: reset pulses from neighbouring TL_Reseter modules ----------
 	dsp::BooleanTrigger resetATrigger;
 	dsp::BooleanTrigger resetBTrigger;
+	bool resetAPulse = false;
+	bool resetBPulse = false;
 
-	// Sequencer A state.
-	bool input_a = false;
-	bool latch_a[8];
-	bool length_a = false, reverse_a = false;
-	bool cv_len_a = false, cv_rev_a = false;
-	int currentStepA = 0;
-	dsp::SchmittTrigger clockTriggerA;
-	dsp::PulseGenerator gatePulseA;
-	bool reverseA = false, lengthA = false;
-	bool reverse_a_state = false;              // Current reverse switch state (A)
-	dsp::SchmittTrigger reverse_a_cv_trigger;  // Edge detector for reverse CV (A)
-	bool manual_reverse_a = false;
-	bool length_a_state = false;               // Current length switch state (A)
-	dsp::SchmittTrigger length_a_cv_trigger;   // Edge detector for length CV (A)
-	bool manual_length_a = false;
-
-	
-	// Sequencer B state.
-	bool input_b = false;
-	bool latch_b[16];
-	bool length_b = false, reverse_b = false;
-	bool cv_len_b = false, cv_rev_b = false;
-	int currentStepB = 0;
-	dsp::SchmittTrigger clockTriggerB;
-	dsp::PulseGenerator gatePulseB;
-	bool reverseB = false, lengthB = false;
-	bool reverse_b_state = false;              // Current reverse switch state (B)
-	dsp::SchmittTrigger reverse_b_cv_trigger;  // Edge detector for reverse CV (B)
-	bool manual_reverse_b = false;
-	bool length_b_state = false;               // Current length switch state (B)
-	dsp::SchmittTrigger length_b_cv_trigger;   // Edge detector for length CV (B)
-	bool manual_length_b = false;
-	
-	int totalStepsA, totalStepsB;
-	bool latchStates[24];
-	float gateOut;
-
-	// --- Expander: input pulses from neighbor modules (TL_Reseter) -------------
-    bool resetAPulse = false;
-    bool resetBPulse = false;
-
+	// Message buffers a TL_Reseter neighbour writes into (see readResetMessage).
 	tl::ReseterMessage leftBuf[2];
 	tl::ReseterMessage rightBuf[2];
 
-	// Read expander messages from left/right neighbors and convert to 1-frame pulses.
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
+
+	// Official Rack expander path: a TL_Reseter writes into this module's
+	// producer buffer and requests the flip, so its message is read here from
+	// the consumer buffer one frame later. Without a TL_Reseter on that side,
+	// both buffers are cleared so no stale gate is left behind.
+	static void readResetMessage(Expander& expander, bool& a, bool& b) {
+		auto* consumer = (tl::ReseterMessage*) expander.consumerMessage;
+		if (expander.module && expander.module->model == modelTL_Reseter) {
+			a |= consumer->aGate;
+			b |= consumer->bGate;
+			return;
+		}
+		auto* producer = (tl::ReseterMessage*) expander.producerMessage;
+		consumer->aGate = consumer->bGate = false;
+		producer->aGate = producer->bGate = false;
+	}
+
+	// Combine both sides and turn the gate levels into one-frame pulses.
 	inline void readExpanderResets() {
 		bool a = false, b = false;
-
-		// Read producer messages directly (ensures catching pulses even if flips are desynced).
-		if (leftExpander.module && leftExpander.module->model == modelTL_Reseter) {
-			auto* p = (tl::ReseterMessage*) leftExpander.module->rightExpander.producerMessage;
-			if (p) { a |= p->aGate; b |= p->bGate; }
-		}
-		if (rightExpander.module && rightExpander.module->model == modelTL_Reseter) {
-			auto* p = (tl::ReseterMessage*) rightExpander.module->leftExpander.producerMessage;
-			if (p) { a |= p->aGate; b |= p->bGate; }
-		}
-
-		// Also read my consumer messages and request a flip (official expander path).
-		if (leftExpander.module && leftExpander.module->model == modelTL_Reseter) {
-			auto* c = (tl::ReseterMessage*) leftExpander.consumerMessage;
-			a |= c->aGate;
-			b |= c->bGate;
-			leftExpander.requestMessageFlip();
-		} else {
-			((tl::ReseterMessage*) leftExpander.consumerMessage)->aGate = false;
-			((tl::ReseterMessage*) leftExpander.consumerMessage)->bGate = false;
-		}
-
-		if (rightExpander.module && rightExpander.module->model == modelTL_Reseter) {
-			auto* c = (tl::ReseterMessage*) rightExpander.consumerMessage;
-			a |= c->aGate;
-			b |= c->bGate;
-			rightExpander.requestMessageFlip();
-		} else {
-			((tl::ReseterMessage*) rightExpander.consumerMessage)->aGate = false;
-			((tl::ReseterMessage*) rightExpander.consumerMessage)->bGate = false;
-		}
-
-		// Convert combined levels into single-frame pulses.
+		readResetMessage(leftExpander, a, b);
+		readResetMessage(rightExpander, a, b);
 		resetAPulse = resetATrigger.process(a);
 		resetBPulse = resetBTrigger.process(b);
 	}
@@ -287,6 +340,16 @@ struct TL_Seq4 : Module {
 			
 		configOutput(OUT_2_OUTPUT, "Seq B");
 
+		const StepTrackIds idsA = {STEP_A1_PARAM, LENGTH_1_PARAM, REVERSE_1_PARAM,
+			IN_STEP_1_INPUT, LENGTH_1_INPUT, REVERSE_1_INPUT, OUT_1_OUTPUT,
+			LED_A1_LIGHT, STEP_A1_LED, MINILED_A1_LIGHT, 4, 8};
+		const StepTrackIds idsB = {STEP_B1_PARAM, LENGTH_2_PARAM, REVERSE_2_PARAM,
+			IN_STEP_2_INPUT, LENGTH_2_INPUT, REVERSE_2_INPUT, OUT_2_OUTPUT,
+			LED_B1_LIGHT, STEP_B1_LED, MINILED_B1_LIGHT, 8, 16};
+		trackA.ids = idsA;
+		trackB.ids = idsB;
+		lightDivider.setDivision(LIGHT_DIVISION);
+
 		// Expander: assign message buffers for this module.
 		leftExpander.producerMessage  = &leftBuf[0];
 		leftExpander.consumerMessage  = &leftBuf[1];
@@ -294,206 +357,26 @@ struct TL_Seq4 : Module {
 		rightExpander.consumerMessage = &rightBuf[1];
 	}
 
-// --------------------   Helpers (LEDs / inputs / indicators)  ------------------
-	// Write latched step LEDs for both sequencers (A: 8, B: 16).
-	void setStepsLeds(Module* module, const bool latch_a[], int len_a, const bool latch_b[], int len_b) {
-		const int stepLEDs[] = {
-			STEP_A1_LED, STEP_A2_LED, STEP_A3_LED, STEP_A4_LED, STEP_A5_LED, STEP_A6_LED, STEP_A7_LED, STEP_A8_LED,
-			STEP_B1_LED, STEP_B2_LED, STEP_B3_LED, STEP_B4_LED, STEP_B5_LED, STEP_B6_LED, STEP_B7_LED, STEP_B8_LED,
-			STEP_B9_LED, STEP_B10_LED, STEP_B11_LED, STEP_B12_LED, STEP_B13_LED, STEP_B14_LED, STEP_B15_LED, STEP_B16_LED,
-		};
-
-		// A latch LEDs (8)
-		for (int i = 0; i < len_a; ++i) {
-			module->lights[stepLEDs[i]].setBrightness(latch_a[i] ? 1.0f : 0.0f);
-		}
-		// B latch LEDs (16)
-		for (int i = 0; i < len_b; ++i) {
-			module->lights[stepLEDs[len_a + i]].setBrightness(latch_b[i] ? 1.0f : 0.0f);
-		}
-	}
-	
-	// Read user controls and CVs, update derived states (length/reverse toggles, clocks).
-	void updateAllInputStates() {
-		// A steps (8 toggles)
-		ParamId stepsParamsA[] = {
-			STEP_A1_PARAM, STEP_A2_PARAM, STEP_A3_PARAM, STEP_A4_PARAM,
-			STEP_A5_PARAM, STEP_A6_PARAM, STEP_A7_PARAM, STEP_A8_PARAM
-		};
-
-		for (int i = 0; i < 8; i++) {
-			latch_a[i] = params[stepsParamsA[i]].getValue() == 1.0f;
-		}
-
-		input_a   = inputs[IN_STEP_1_INPUT].getVoltage() >= 1.0f;
-		
-		// A length (CV edge toggles switch)
-		length_a  = params[LENGTH_1_PARAM].getValue() == 1.0f;
-		cv_len_a  = inputs[LENGTH_1_INPUT].getVoltage() >= 1.0f;
-		if (length_a_state != length_a) {
-			length_a_state = length_a;
-		}
-		if (length_a_cv_trigger.process(inputs[LENGTH_1_INPUT].getVoltage())) {
-			length_a_state = !length_a_state;
-		}
-		
-		// Reflect current logical state in the visual switch.
-		params[LENGTH_1_PARAM].setValue(length_a_state ? 1.0f : 0.0f);
-		lengthA = length_a_state;
-
-
-		// A reverse (CV edge toggles switch)
-		reverse_a = params[REVERSE_1_PARAM].getValue() == 1.0f;
-		cv_rev_a  = inputs[REVERSE_1_INPUT].getVoltage() >= 1.0f;
-		if (reverse_a_state != reverse_a) {
-			reverse_a_state = reverse_a;
-		}
-		if (reverse_a_cv_trigger.process(inputs[REVERSE_1_INPUT].getVoltage())) {
-			reverse_a_state = !reverse_a_state;
-		}
-		
-		// Reflect current logical state in the visual switch.
-		params[REVERSE_1_PARAM].setValue(reverse_a_state ? 1.0f : 0.0f);
-		reverseA = reverse_a_state;
-
-		// B steps (16 toggles)
-		ParamId stepsParamsB[] = {
-			STEP_B1_PARAM, STEP_B2_PARAM, STEP_B3_PARAM, STEP_B4_PARAM,
-			STEP_B5_PARAM, STEP_B6_PARAM, STEP_B7_PARAM, STEP_B8_PARAM,
-			STEP_B9_PARAM, STEP_B10_PARAM, STEP_B11_PARAM, STEP_B12_PARAM,
-			STEP_B13_PARAM, STEP_B14_PARAM, STEP_B15_PARAM, STEP_B16_PARAM
-		};
-
-		for (int i = 0; i < 16; i++) {
-			latch_b[i] = params[stepsParamsB[i]].getValue() == 1.0f;
-		}
-
-		input_b   = inputs[IN_STEP_2_INPUT].getVoltage() >= 1.0f;
-
-		// B length (CV edge toggles switch)
-		length_b  = params[LENGTH_2_PARAM].getValue() == 1.0f;
-		cv_len_b  = inputs[LENGTH_2_INPUT].getVoltage() >= 1.0f;
-		if (length_b_state != length_b) {
-			length_b_state = length_b;
-		}
-		if (length_b_cv_trigger.process(inputs[LENGTH_2_INPUT].getVoltage())) {
-			length_b_state = !length_b_state;
-		}
-		
-		// Reflect current logical state in the visual switch.
-		params[LENGTH_2_PARAM].setValue(length_b_state ? 1.0f : 0.0f);
-		lengthB = length_b_state;
-
-		// B reverse (CV edge toggles switch)
-		reverse_b = params[REVERSE_2_PARAM].getValue() == 1.0f;
-		cv_rev_b  = inputs[REVERSE_2_INPUT].getVoltage() >= 1.0f;
-		if (reverse_b_state != reverse_b) {
-			reverse_b_state = reverse_b;
-		}
-		if (reverse_b_cv_trigger.process(inputs[REVERSE_2_INPUT].getVoltage())) {
-			reverse_b_state = !reverse_b_state;
-		}
-		params[REVERSE_2_PARAM].setValue(reverse_b_state ? 1.0f : 0.0f);
-		reverseB = reverse_b_state;
-
-	}
-
-	// Update both step indicator rings (current step highlight).
-	void updateLedRings(const int currentSteps[2]) {
-		const int ledLeds[2][16] = {
-			{
-				LED_A1_LIGHT, LED_A2_LIGHT, LED_A3_LIGHT, LED_A4_LIGHT,
-				LED_A5_LIGHT, LED_A6_LIGHT, LED_A7_LIGHT, LED_A8_LIGHT
-			},
-			{
-				LED_B1_LIGHT, LED_B2_LIGHT, LED_B3_LIGHT, LED_B4_LIGHT,
-				LED_B5_LIGHT, LED_B6_LIGHT, LED_B7_LIGHT, LED_B8_LIGHT,
-				LED_B9_LIGHT, LED_B10_LIGHT, LED_B11_LIGHT, LED_B12_LIGHT,
-				LED_B13_LIGHT, LED_B14_LIGHT, LED_B15_LIGHT, LED_B16_LIGHT
-			}
-		};
-
-		const int miniLeds[2][16] = {
-			{
-				MINILED_A1_LIGHT, MINILED_A2_LIGHT, MINILED_A3_LIGHT, MINILED_A4_LIGHT,
-				MINILED_A5_LIGHT, MINILED_A6_LIGHT, MINILED_A7_LIGHT, MINILED_A8_LIGHT
-			},
-			{
-				MINILED_B1_LIGHT, MINILED_B2_LIGHT, MINILED_B3_LIGHT, MINILED_B4_LIGHT,
-				MINILED_B5_LIGHT, MINILED_B6_LIGHT, MINILED_B7_LIGHT, MINILED_B8_LIGHT,
-				MINILED_B9_LIGHT, MINILED_B10_LIGHT, MINILED_B11_LIGHT, MINILED_B12_LIGHT,
-				MINILED_B13_LIGHT, MINILED_B14_LIGHT, MINILED_B15_LIGHT, MINILED_B16_LIGHT
-			}
-		};
-
-		const int totalSteps[2] = {8, 16};
-
-		for (int seq = 0; seq < 2; ++seq) {
-			for (int i = 0; i < totalSteps[seq]; ++i) {
-				bool active = (i == currentSteps[seq]);
-				lights[ledLeds[seq][i]].setBrightness(active ? 1.f : 0.f);
-				lights[miniLeds[seq][i]].setBrightness(active ? 1.f : 0.f);
-			}
-		}
-	}
-
 // --------------------   Audio/logic process loop  ------------------------------
 	void process(const ProcessArgs& args) override {
+		trackA.readControls(*this);
+		trackB.readControls(*this);
+		readExpanderResets();
 
-		updateAllInputStates();                 // Pull inputs & update internal states
-		setStepsLeds(this, latch_a, 8, latch_b, 16);  // Write step latch LEDs
-		readExpanderResets();                   // Handle expander reset pulses
+		if (resetAPulse)
+			trackA.reset();
+		outputs[OUT_1_OUTPUT].setVoltage(trackA.process(args.sampleTime));
 
-		// --- Sequencer A ---
-		totalStepsA = lengthA ? 8 : 4;
-		if (resetAPulse) {
-			gatePulseA.reset();
-			currentStepA = reverseA ? (totalStepsA - 1) : 0;
-		}
-		
-		if (clockTriggerA.process(input_a)) {
-			if (reverseA) {
-				currentStepA = (currentStepA - 1 + totalStepsA) % totalStepsA;
-			} else {
-				currentStepA = (currentStepA + 1) % totalStepsA;
-			}
-			
-			if (latch_a[currentStepA]) {
-				gatePulseA.trigger(1e-3f); // 1 ms pulse
-			}
-		}
-		
-		// A gate out
-		float gateOutA = gatePulseA.process(args.sampleTime) ? 10.f : 0.f;
-		outputs[OUT_1_OUTPUT].setVoltage(gateOutA);
+		if (resetBPulse)
+			trackB.reset();
+		outputs[OUT_2_OUTPUT].setVoltage(trackB.process(args.sampleTime));
 
-		
-		// --- Sequencer B ---
-		totalStepsB = lengthB ? 16 : 8;
-		if (resetBPulse) {
-			gatePulseB.reset();
-			currentStepB = reverseB ? (totalStepsB - 1) : 0;
+		if (lightDivider.process()) {
+			trackA.writeStepLeds(*this);
+			trackB.writeStepLeds(*this);
+			trackA.writeRing(*this);
+			trackB.writeRing(*this);
 		}
-		
-		if (clockTriggerB.process(input_b)) {
-			if (reverseB) {
-				currentStepB = (currentStepB - 1 + totalStepsB) % totalStepsB;
-			} else {
-				currentStepB = (currentStepB + 1) % totalStepsB;
-			}
-			
-			if (latch_b[currentStepB]) {
-				gatePulseB.trigger(1e-3f); // 1 ms pulse
-			}
-		}
-		
-		// B gate out
-		float gateOutB = gatePulseB.process(args.sampleTime) ? 10.f : 0.f;
-		outputs[OUT_2_OUTPUT].setVoltage(gateOutB);
-
-		// LED rings: highlight current steps (A & B)
-		int steps[2] = {currentStepA, currentStepB};
-		updateLedRings(steps);
 	}
 };
 

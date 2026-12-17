@@ -36,10 +36,14 @@ struct TL_Reseter : Module {
     bool bPressed = false;
 	bool lastAPressed = false;
 	bool lastBPressed = false;
+	// Pressed at any sample since the last light update, so even a one-sample
+	// gate still flashes its LED.
+	bool aSeen = false;
+	bool bSeen = false;
 
-	// Expander message buffers (left/right)
-	tl::ReseterMessage leftBuf[2];
-	tl::ReseterMessage rightBuf[2];
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 // --------------------   Constructor / configuration  ---------------------------
 	TL_Reseter() {
@@ -51,24 +55,26 @@ struct TL_Reseter : Module {
 		configInput(IN_A_INPUT, "Gate A");
 		configInput(IN_B_INPUT, "Gate B");
 
-		// Expander: bind producer/consumer buffers for message flips
-		leftExpander.producerMessage  = &leftBuf[0];
-		leftExpander.consumerMessage  = &leftBuf[1];
-		rightExpander.producerMessage = &rightBuf[0];
-		rightExpander.consumerMessage = &rightBuf[1];
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 // --------------------   Helpers: UI feedback & expander I/O  -------------------
-    void updateLightsAndTriggers(float deltaTime) {
+    void readButtons() {
         // Read momentary buttons or gate inputs (>= 1 V considered active)
         aPressed = (params[PUSH_A_PARAM].getValue() > 0.f) 
                 || (inputs[IN_A_INPUT].isConnected() && std::fabs(inputs[IN_A_INPUT].getVoltage()) > 1.f);
         bPressed = (params[PUSH_B_PARAM].getValue() > 0.f) 
                 || (inputs[IN_B_INPUT].isConnected() && std::fabs(inputs[IN_B_INPUT].getVoltage()) > 1.f);
+        aSeen |= aPressed;
+        bSeen |= bPressed;
+    }
 
-        // Simple one-pole rise/fall for LED intensities
-        aLightIntensity += (aPressed ? (1.f - aLightIntensity) : -5.f * deltaTime);
-        bLightIntensity += (bPressed ? (1.f - bLightIntensity) : -5.f * deltaTime);
+    // LED fade: jumps up while pressed, falls at 5 per second. Light rate.
+    void updateLights(float deltaTime) {
+        aLightIntensity += (aSeen ? (1.f - aLightIntensity) : -5.f * deltaTime);
+        bLightIntensity += (bSeen ? (1.f - bLightIntensity) : -5.f * deltaTime);
+        aSeen = false;
+        bSeen = false;
 
         // Clamp to [0..1]
         aLightIntensity = clamp(aLightIntensity, 0.f, 1.f);
@@ -92,34 +98,32 @@ struct TL_Reseter : Module {
 		bool bToLeft  = params[SIDE_B_PARAM].getValue() == 0 && sendB;
 		bool bToRight = params[SIDE_B_PARAM].getValue() == 1 && sendB;
 
-		auto* l = (tl::ReseterMessage*) leftExpander.producerMessage;
-		auto* r = (tl::ReseterMessage*) rightExpander.producerMessage;
+		sendToNeighbor(leftExpander.module, true, aToLeft, bToLeft);
+		sendToNeighbor(rightExpander.module, false, aToRight, bToRight);
+	}
 
-		// Send to left (only if the neighbor is TL_Seq4), otherwise clear
-		if (leftExpander.module && leftExpander.module->model == modelTL_Seq4) {
-			l->aGate = aToLeft;
-			l->bGate = bToLeft;
-			leftExpander.requestMessageFlip();
-		} else {
-			l->aGate = false;
-			l->bGate = false;
-		}
-
-		// Send to right (only if the neighbor is TL_Seq4), otherwise clear
-		if (rightExpander.module && rightExpander.module->model == modelTL_Seq4) {
-			r->aGate = aToRight;
-			r->bGate = bToRight;
-			rightExpander.requestMessageFlip();
-		} else {
-			r->aGate = false;
-			r->bGate = false;
-		}
+	// Official Rack expander path: the message goes into the TL_Seq4
+	// neighbour's own buffer (its right side if it sits on our left, and the
+	// other way round), then the flip is requested on that side. The
+	// neighbour reads it from its consumer buffer on the next frame.
+	static void sendToNeighbor(Module* neighbor, bool neighborOnLeft, bool a, bool b) {
+		if (!neighbor || neighbor->model != modelTL_Seq4)
+			return;
+		Expander& expander = neighborOnLeft ? neighbor->rightExpander : neighbor->leftExpander;
+		auto* message = (tl::ReseterMessage*) expander.producerMessage;
+		if (!message)
+			return;
+		message->aGate = a;
+		message->bGate = b;
+		expander.requestMessageFlip();
 	}
 
 // --------------------   Process: per-sample UI + expander messaging ------------
 	void process(const ProcessArgs& args) override {
-        updateLightsAndTriggers(args.sampleTime);
+        readButtons();
 		sendToExpander();
+		if (lightDivider.process())
+			updateLights(args.sampleTime * LIGHT_DIVISION);
     }
 };
 

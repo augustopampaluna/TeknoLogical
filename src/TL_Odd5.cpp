@@ -2,6 +2,42 @@
 #include "tl/ui/panel.hpp"
 
 
+// One Odd5 row: a run of knobs stepped by a trigger, in order or at random.
+// The output is the current step's knob (-1..1) times SPREAD.
+struct CvStepRow {
+	int length;
+	int firstKnobParam;
+	int firstLight;
+	int input;
+	int output;
+	int currentStep = 0;
+	dsp::SchmittTrigger trigger;
+
+	CvStepRow(int length, int firstKnobParam, int firstLight, int input, int output)
+		: length(length), firstKnobParam(firstKnobParam), firstLight(firstLight), input(input), output(output) {}
+
+	// Advance on a rising edge at the row's input (unpatched: no advance).
+	void advance(Module& m, bool randomMode) {
+		if (!m.inputs[input].isConnected())
+			return;
+		if (trigger.process(m.inputs[input].getVoltage())) {
+			if (randomMode)
+				currentStep = (int) (random::u32() % length);
+			else
+				currentStep = (currentStep + 1) % length;
+		}
+	}
+
+	void writeOutput(Module& m, float spread) const {
+		m.outputs[output].setVoltage(m.params[firstKnobParam + currentStep].getValue() * spread);
+	}
+
+	void writeLeds(Module& m, float deltaTime) const {
+		for (int i = 0; i < length; i++)
+			m.lights[firstLight + i].setBrightnessSmooth(i == currentStep ? 1.f : 0.f, deltaTime);
+	}
+};
+
 struct TL_Odd5 : Module {
 	enum ParamId {
 		KNOB_31_PARAM,
@@ -59,18 +95,23 @@ struct TL_Odd5 : Module {
 		LIGHTS_LEN
 	};
 
-	int currentStep3 = 0; // 0..2
-	int currentStep5 = 0; // 0..4
-	int currentStep7 = 0; // 0..6
+	static constexpr int ROWS = 3;
 
-	dsp::SchmittTrigger trig3;
-	dsp::SchmittTrigger trig5;
-	dsp::SchmittTrigger trig7;
+	// Rows of 3, 5 and 7 steps.
+	CvStepRow rows[ROWS] = {
+		CvStepRow(3, KNOB_31_PARAM, LED_31_LIGHT, IN_3_INPUT, OUT_3_OUTPUT),
+		CvStepRow(5, KNOB_51_PARAM, LED_51_LIGHT, IN_5_INPUT, OUT_5_OUTPUT),
+		CvStepRow(7, KNOB_71_PARAM, LED_71_LIGHT, IN_7_INPUT, OUT_7_OUTPUT),
+	};
+
+	// Lights are written every LIGHT_DIVISION samples, not at audio rate.
+	static constexpr int LIGHT_DIVISION = 32;
+	dsp::ClockDivider lightDivider;
 
 	TL_Odd5() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-		// Params (alfabético)
+		// Step knobs, per row.
 		configParam(KNOB_31_PARAM, -1.f, 1.f, 0.f, "Step 1");
 		configParam(KNOB_32_PARAM, -1.f, 1.f, 0.f, "Step 2");
 		configParam(KNOB_33_PARAM, -1.f, 1.f, 0.f, "Step 3");
@@ -89,8 +130,8 @@ struct TL_Odd5 : Module {
 		configParam(KNOB_76_PARAM, -1.f, 1.f, 0.f, "Step 6");
 		configParam(KNOB_77_PARAM, -1.f, 1.f, 0.f, "Step 7");
 
-		configParam(SPREAD_PARAM, 1.f, 5.f, 1.f, "Spread");
-		configParam(RANDOM_PARAM, 0.f, 1.f, 0.f, "Random");
+		configParam(SPREAD_PARAM, 1.f, 5.f, 1.f, "Spread", " V");
+		configSwitch(RANDOM_PARAM, 0.f, 1.f, 0.f, "Random", {"Off", "On"});
 
 		// Inputs
 		configInput(IN_3_INPUT, "Seq3");
@@ -101,63 +142,24 @@ struct TL_Odd5 : Module {
 		configOutput(OUT_3_OUTPUT, "Seq3");
 		configOutput(OUT_5_OUTPUT, "Seq5");
 		configOutput(OUT_7_OUTPUT, "Seq7");
+
+		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
 	void process(const ProcessArgs& args) override {
-		const float spread = params[SPREAD_PARAM].getValue();          // 0..9
-		const bool randomMode = (params[RANDOM_PARAM].getValue() > 0.5f);
+		const float spread = params[SPREAD_PARAM].getValue();  // 1..5 V
+		const bool randomMode = params[RANDOM_PARAM].getValue() > 0.5f;
 
-		// Mapeos (paramId por paso) para leer rápido el knob correspondiente al step actual
-		static const int seq3Params[3] = { KNOB_31_PARAM, KNOB_32_PARAM, KNOB_33_PARAM };
-		static const int seq5Params[5] = { KNOB_51_PARAM, KNOB_52_PARAM, KNOB_53_PARAM, KNOB_54_PARAM, KNOB_55_PARAM };
-		static const int seq7Params[7] = { KNOB_71_PARAM, KNOB_72_PARAM, KNOB_73_PARAM, KNOB_74_PARAM, KNOB_75_PARAM, KNOB_76_PARAM, KNOB_77_PARAM };
+		for (int r = 0; r < ROWS; ++r)
+			rows[r].advance(*this, randomMode);
 
-		// LEDs asociados (lightId por paso)
-		static const int seq3Leds[3] = { LED_31_LIGHT, LED_32_LIGHT, LED_33_LIGHT };
-		static const int seq5Leds[5] = { LED_51_LIGHT, LED_52_LIGHT, LED_53_LIGHT, LED_54_LIGHT, LED_55_LIGHT };
-		static const int seq7Leds[7] = { LED_71_LIGHT, LED_72_LIGHT, LED_73_LIGHT, LED_74_LIGHT, LED_75_LIGHT, LED_76_LIGHT, LED_77_LIGHT };
+		for (int r = 0; r < ROWS; ++r)
+			rows[r].writeOutput(*this, spread);
 
-		// -------------------- Advance steps on triggers --------------------
-		if (inputs[IN_3_INPUT].isConnected()) {
-			if (trig3.process(inputs[IN_3_INPUT].getVoltage())) {
-				if (randomMode) currentStep3 = (int) (random::u32() % 3);
-				else currentStep3 = (currentStep3 + 1) % 3;
-			}
+		if (lightDivider.process()) {
+			for (int r = 0; r < ROWS; ++r)
+				rows[r].writeLeds(*this, args.sampleTime * LIGHT_DIVISION);
 		}
-
-		if (inputs[IN_5_INPUT].isConnected()) {
-			if (trig5.process(inputs[IN_5_INPUT].getVoltage())) {
-				if (randomMode) currentStep5 = (int) (random::u32() % 5);
-				else currentStep5 = (currentStep5 + 1) % 5;
-			}
-		}
-
-		if (inputs[IN_7_INPUT].isConnected()) {
-			if (trig7.process(inputs[IN_7_INPUT].getVoltage())) {
-				if (randomMode) currentStep7 = (int) (random::u32() % 7);
-				else currentStep7 = (currentStep7 + 1) % 7;
-			}
-		}
-
-		// -------------------- Outputs (CV) --------------------
-		// Cada knob está en -1..+1, lo escalamos por SPREAD => -spread..+spread volts
-		const float out3 = params[seq3Params[currentStep3]].getValue() * spread;
-		const float out5 = params[seq5Params[currentStep5]].getValue() * spread;
-		const float out7 = params[seq7Params[currentStep7]].getValue() * spread;
-
-		outputs[OUT_3_OUTPUT].setVoltage(out3);
-		outputs[OUT_5_OUTPUT].setVoltage(out5);
-		outputs[OUT_7_OUTPUT].setVoltage(out7);
-
-		// -------------------- LEDs --------------------
-		for (int i = 0; i < 3; i++)
-			lights[seq3Leds[i]].setBrightnessSmooth(i == currentStep3 ? 1.f : 0.f, args.sampleTime);
-
-		for (int i = 0; i < 5; i++)
-			lights[seq5Leds[i]].setBrightnessSmooth(i == currentStep5 ? 1.f : 0.f, args.sampleTime);
-
-		for (int i = 0; i < 7; i++)
-			lights[seq7Leds[i]].setBrightnessSmooth(i == currentStep7 ? 1.f : 0.f, args.sampleTime);
 	}
 
 };
