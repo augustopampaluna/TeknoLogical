@@ -1,6 +1,5 @@
 #include "plugin.hpp"
 #include "tl/ui/panel.hpp"
-#include "rack.hpp"
 #include "tl/dsp/dsp_utils.hpp"
 #include "tl/dsp/sample_player.hpp"
 #include "../res/samples/kick.h"
@@ -8,7 +7,6 @@
 #include "../res/samples/clap.h"
 #include "../res/samples/openhat.h"
 #include "../res/samples/closedhat.h"
-using namespace rack;
 
 
 // Ids and sample of one drum voice. Plain aggregate, so the table in TL_Drum5

@@ -4,7 +4,6 @@
 #include "tl/dsp/polyblep_osc.hpp"
 #include "tl/dsp/trigger_source.hpp"
 
-using namespace rack;
 
 // -----------------------------------------------------------------------------
 // Module: mono bass voice with macro DJ-style filter and two timbres.
@@ -75,7 +74,7 @@ struct TL_Bass : Module {
 
 	TL_Bass() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
-		configParam(BTN_TRIG_PARAM, 0.f, 1.f, 0.f, "Trigger");
+		configButton(BTN_TRIG_PARAM, "Trigger");
 		configParam(FILTER_KNOB_PARAM, -10.f, 10.f, 0.f, "Filter");
 		configParam(DECAY_KNOB_PARAM, -10.f, 10.f, 0.f, "Decay");
 		configSwitch(TIMBRE_SELECTOR_PARAM, 0.f, 1.f, 1.f, "Timbre", {"2", "1"}); // panel labels
@@ -93,8 +92,9 @@ struct TL_Bass : Module {
 	// -------------------------------------------------------------------------
 	// SR-dependent setup (oscillator rate, DC blocker, tone).
 	// -------------------------------------------------------------------------
-	void onSampleRateChange() override {
-		float sr = APP->engine->getSampleRate();
+	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		Module::onSampleRateChange(e);
+		const float sr = e.sampleRate;
 		osc.setSampleRate(sr);
 
 		// DC-block ~20 Hz

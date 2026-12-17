@@ -130,8 +130,8 @@ struct TL_Odd5 : Module {
 		configParam(KNOB_76_PARAM, -1.f, 1.f, 0.f, "Step 6");
 		configParam(KNOB_77_PARAM, -1.f, 1.f, 0.f, "Step 7");
 
-		configParam(SPREAD_PARAM, 1.f, 5.f, 1.f, "Spread");
-		configParam(RANDOM_PARAM, 0.f, 1.f, 0.f, "Random");
+		configParam(SPREAD_PARAM, 1.f, 5.f, 1.f, "Spread", " V");
+		configSwitch(RANDOM_PARAM, 0.f, 1.f, 0.f, "Random", {"Off", "On"});
 
 		// Inputs
 		configInput(IN_3_INPUT, "Seq3");

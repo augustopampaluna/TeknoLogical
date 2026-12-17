@@ -1,6 +1,5 @@
 #include "plugin.hpp"
 #include "tl/ui/panel.hpp"
-#include "rack.hpp"
 #include "tl/dsp/rt_handoff.hpp"
 #include "tl/dsp/dsp_utils.hpp"
 #include "tl/dsp/trigger_source.hpp"
@@ -14,7 +13,6 @@
 #include <cstdlib>
 #include <osdialog.h>
 
-using namespace rack;
 
 struct TL_Deck : Module {
 	enum ParamId {
@@ -97,9 +95,10 @@ struct TL_Deck : Module {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
 		configParam(KNOB_VOL_PARAM, 0.f, 1.f, 0.8f, "Volume");
-		configParam(LATCH_LOAD_PARAM, 0.f, 1.f, 0.f, "Load");
-		configParam(LATCH_PLAY_PARAM, 0.f, 1.f, 0.f, "Play");
-		configParam(LATCH_STOP_PARAM, 0.f, 1.f, 0.f, "Stop");
+		configButton(LATCH_LOAD_PARAM, "Load WAV");
+		configButton(LATCH_PLAY_PARAM, "Play");
+		configButton(LATCH_STOP_PARAM, "Stop");
+		// No control on the panel; kept so saved patches keep their param order.
 		configParam(SCREEN_PARAM, 0.f, 1.f, 0.f, "Screen");
 
 		configInput(CV_PLAY_INPUT, "Play CV");

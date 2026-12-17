@@ -72,10 +72,12 @@ struct TL_VULR : Module {
 	}
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		Module::onSampleRateChange(e);
 		setRelease(e.sampleRate);
 	}
 
-	void onReset() override {
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
 		meterL.reset();
 		meterR.reset();
 	}

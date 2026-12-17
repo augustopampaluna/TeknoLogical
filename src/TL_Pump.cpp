@@ -44,8 +44,8 @@ struct TL_Pump : Module {
 	TL_Pump() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-		configParam(SHAPE_PARAM, 0.f, 1.f, 0.f, "Shape");
-		configParam(TRIGGER_MANUAL_PARAM, 0.f, 1.f, 0.f, "Trigger");
+		configButton(SHAPE_PARAM, "Shape (A, B, C, D)");
+		configButton(TRIGGER_MANUAL_PARAM, "Trigger");
 		configParam(DRYWET_PARAM, 0.f, 1.f, 1.f, "Dry/Wet");
 
 		configInput(TRIGGER_INPUT, "Trigger");
@@ -58,7 +58,8 @@ struct TL_Pump : Module {
 		lightDivider.setDivision(LIGHT_DIVISION);
 	}
 
-	void onReset() override {
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
 		shapeIndex = 0;
 		envelope.reset();
 		dryWetSmoother.reset(params[DRYWET_PARAM].getValue());

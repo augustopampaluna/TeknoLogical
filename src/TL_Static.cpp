@@ -100,6 +100,7 @@ struct TL_Static : Module {
 	}
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		Module::onSampleRateChange(e);
 		sampleRate = e.sampleRate;
 		lastCutoffHz = -1.f;
 		brownNoise.configure(sampleRate);
@@ -109,7 +110,8 @@ struct TL_Static : Module {
 		updateFilterCutoff(currentCutoffHz);
 	}
 
-	void onReset() override {
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
 		lastCutoffHz = -1.f;
 		pinkNoise.reset();
 		brownNoise.reset(sampleRate);

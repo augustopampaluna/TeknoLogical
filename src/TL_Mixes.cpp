@@ -1,7 +1,6 @@
 #include "plugin.hpp"
 #include "tl/ui/panel.hpp"
 #include "tl/ui/sliders.hpp"
-#include "rack.hpp"
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -9,7 +8,6 @@
 #include "tl/dsp/stereo_mixer_utils.hpp"
 #include "tl/dsp/segment_meter.hpp"
 
-using namespace rack;
 
 // Stereo 7-channel mixer with per-channel HP toggle, pan, volume, mute/solo,
 // master gain and post-limiter VU metering.

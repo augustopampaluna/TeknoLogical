@@ -118,7 +118,7 @@ struct TL_Treex : Module {
 		setupSampleRate(APP->engine->getSampleRate());
 		lightDivider.setDivision(LIGHT_DIVISION);
 
-		onReset();
+		resetState();
 	}
 
 	void setupSampleRate(float sr) {
@@ -130,10 +130,16 @@ struct TL_Treex : Module {
 	}
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		Module::onSampleRateChange(e);
 		setupSampleRate(e.sampleRate);
 	}
 
-	void onReset() override {
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
+		resetState();
+	}
+
+	void resetState() {
 		vuL.reset();
 		vuR.reset();
 
