@@ -1,66 +1,55 @@
 # TL-Mixes
 
-<img width="553" height="581" alt="docu_mixes" src="https://github.com/user-attachments/assets/f4b45c7f-c55b-43fe-9d27-dc20cbc95213" />
+<img height="580" alt="TL-Mixes panel" src="https://github.com/user-attachments/assets/f4b45c7f-c55b-43fe-9d27-dc20cbc95213" />
 
-A 7-channel mono/stereo audio mixer for VCV Rack 2. Each channel provides High-Pass (CUT), Pan, Volume, Mute, and Solo, with stereo summing, a soft output limiter, a post-fader Master control, and stereo VU meters on the main output.
-
----
-
-## Controls (per channel)
-
-| Control | Description |
-|---|---|
-| CUT | Enables a gentle high-pass filter on the channel. LED indicates on/off. |
-| Pan | -1..+1 pan. With mono sources, TL-Mixes uses constant-power panning. With stereo sources, it acts as a balance control (attenuates the opposite side). The Pan CV input (P) replaces the knob with a range of -5..+5 V. |
-| Vol | Channel volume. The knob sets the maximum (0..100%). The Volume CV input (V) applies an absolute 0..1 value within that maximum, expected CV range 0..10 V. This makes each channel usable as a simple VCA. |
-| Mute | Silences the channel. LED indicates state. |
-| Solo | Isolates the channel. If any Solo is active, only soloed channels are heard. LED indicates state. |
-
-### Master controls
-
-- Master: Global post-fader level (0..100%). The summed signal passes a soft limiter (tanh) that holds around +/-5 V to avoid hard clipping. The VU meters show post-limiter level.
+TL-Mixes is a 7-channel mono/stereo mixer. Each channel has CUT (high-pass), pan, volume with CV, mute and solo; the stereo sum goes through a master level and a soft limiter, with VU meters on the output.
 
 ---
 
-## Inputs (per channel)
+## Controls
 
-- L / R: Audio inputs. If only one side is connected (L or R), the channel runs in mono and is copied to the other side. If both are connected, the channel is treated as stereo.
-- V (Vol CV): 0..10 V. Absolute volume control inside the maximum set by the knob.
-- P (Pan CV): -5..+5 V. Replaces the pan knob. With mono sources it performs constant-power panning; with stereo sources it works as balance.
+| Control | Range (default) | Description |
+| --- | --- | --- |
+| CUT | Off/On (Off) | First-order high-pass at 180 Hz on the channel. |
+| PAN | -1..+1 (0) | Mono source: equal-power pan. Stereo source: equal-power balance (turns down the opposite side). |
+| VOL | 0..100% (0%) | Channel level. Starts at 0: raise it to hear the channel. |
+| M (mute) | Off/On (Off) | Silences the channel. |
+| S (solo) | Off/On (Off) | While any channel is soloed, only soloed channels play. |
+| MASTER | 0..100% (0%) | Level of the stereo sum before the limiter. Starts at 0: raise it to hear the mix. |
 
----
+## Inputs
+
+| Input | Description |
+| --- | --- |
+| L, R (per channel) | Channel audio. With only one side patched the channel is mono and plays on both sides. |
+| V (per channel) | 0..10 V, scales the level inside the maximum set by VOL (a simple VCA). |
+| P (per channel) | -5..+5 V. When patched it replaces the PAN knob. |
 
 ## Outputs
 
-- Stereo Out (L / R): Post-limiter stereo mix.
+| Output | Description |
+| --- | --- |
+| L, R (stereo out) | Stereo mix, soft-limited (tanh) to about +/-5 V. |
 
----
+## Lights
 
-## Indicators
+| Light | Shows |
+| --- | --- |
+| CUT, M, S | Switch state, per channel. |
+| VU L, R | Output level after the limiter, 5 segments at about 5, 12, 25, 50 and 90% of 5 V, fast release. |
 
-- CUT LED (per channel): High-pass state.
-- MUTE / SOLO LEDs (per channel): Channel state.
-- VU L / R (5 segments): Post-limiter level indication. Top segment lights near full scale.
+## Behavior
 
----
+- Channels with nothing patched are skipped.
+- The soft limiter rounds peaks above about 5 V instead of clipping them.
+- TL-Treex is the 3-channel version, with the same channel strip.
 
-## Notes
+## Patch ideas
 
-- The high-pass filter is recalculated when the sample rate changes and its internal state is cleared on module reset.
-- Mono pan uses a constant-power law; with stereo, pan behaves as a balance control.
-- The soft limiter (tanh) keeps peaks musical and prevents hard digital clipping.
-
----
-
-## Quick start
-
-1) Patch your sources into each channel L/R input. For mono sources, one jack is enough.
-2) Set channel Vol and, if you want CV control, send 0..10 V to the V input.
-3) Adjust Pan with the knob or drive it from the P input (-5..+5 V). With stereo sources, Pan behaves as balance.
-4) Use Mute and Solo to manage the mix. If any Solo is on, only soloed channels pass.
-5) Raise Master to taste and watch the VU meters. The last LED indicates a level close to full scale.
+1. Each module of the set into its own channel: TL-Drum5 L/R, TL-Bass, TL-Deck, TL-Static.
+2. CUT on everything except the kick and bass to keep the low end clean.
+3. TL-LowF outputs into the P inputs for slow stereo movement; TL-Shape CV OUT into a V input to gate a channel.
 
 ---
 
 [Back to module index](../README.md)
-

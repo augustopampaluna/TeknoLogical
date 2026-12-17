@@ -1,54 +1,52 @@
 # TL-Drum5
 
-<img width="552" height="582" alt="docu_drum5" src="https://github.com/user-attachments/assets/41dd1fff-a9fb-4948-80be-6d3f84c7f06b" />
+<img height="580" alt="TL-Drum5 panel" src="https://github.com/user-attachments/assets/41dd1fff-a9fb-4948-80be-6d3f84c7f06b" />
 
-TL-Drum5 is a compact 5-voice drum sample player for VCV Rack. Each voice has its own trigger input, decay envelope, filter, pan, volume, push, link routing, individual output, and contribution to the stereo mix.
-
-The stereo mix is soft-limited to nominal +/-5 V so stacked drum hits stay in normal Rack audio range.
+TL-Drum5 is a five-voice drum module with fixed samples: kick, snare, clap, closed hat and open hat. Each voice has its own trigger, decay, filter, push, volume, pan, individual output and a switch to leave the stereo mix.
 
 ---
 
-## Controls Per Voice
+## Controls
 
-| Control | Description |
-| --- | --- |
-| **Push** | Boosts the voice before filtering and volume. |
-| **Link** | Removes the voice from the stereo mix and routes it only to its individual output. |
-| **Pan** | Places the voice in the stereo mix when Link is off. |
-| **Vol** | Voice level. |
-| **Decay** | Sets the one-shot decay time. Negative values are shorter, positive values are longer. |
-| **Filter** | Bipolar macro filter. Negative values use low-pass, positive values use high-pass, and 0 is bypass. |
-
----
+| Control | Range (default) | Description |
+| --- | --- | --- |
+| PUSH | Off/On (Off) | Boosts the voice 1.5x, clipped at full scale. |
+| LINK | Off/On (Off) | On: the voice leaves the stereo mix and plays only on its own output. |
+| PAN | -1..+1 (0) | Position in the stereo mix. Linear: the far side fades out, the near side stays at full level. |
+| VOL | 0..100% (50%) | Voice level. |
+| DECAY | -10..+10 (0) | Decay time constant, from about 80 ms (-10) to 800 ms (+10). Read on each trigger. |
+| FILTER | -10..+10 (0) | Macro filter: low-pass below 0, bypass at 0, high-pass above 0 (20 Hz..20 kHz, resonance rises towards both ends). |
 
 ## Inputs
 
-- **Kick, Snare, Clap, Closed Hat, Open Hat trigger inputs** - Each rising edge restarts the corresponding sample and decay envelope.
-
----
+| Input | Description |
+| --- | --- |
+| KICK, SNARE, CLAP, CLOSED HAT, OPEN HAT | Trigger for that voice. Each rising edge above 1 V restarts its sample and envelope; it rearms once the input is back at 0 V. |
 
 ## Outputs
 
-- **Individual outputs** - One mono output per voice.
-- **Stereo L/R outputs** - Panned stereo sum of all voices whose Link control is off.
+| Output | Description |
+| --- | --- |
+| Individual outputs (5) | Each voice after push, filter and volume, about +/-5 V. |
+| L, R | Stereo mix of the voices with LINK off, soft-limited to about +/-5 V. |
 
----
+## Lights
 
-## Notes
+| Light | Shows |
+| --- | --- |
+| Voice LEDs | Level of each voice. |
 
-- Individual outputs are taken after each voice volume/filter chain.
-- Linked voices stay available on their individual outputs but do not enter the stereo bus.
-- The stereo bus uses a soft limiter at the final output stage to avoid hard clipping when multiple voices hit together.
+## Behavior
 
----
+- The chain per voice is: sample, decay envelope, push, filter, volume, then pan into the mix.
+- The samples are built in and cannot be replaced; this keeps the kit's character fixed.
+- Linked voices still play on their individual outputs.
 
-## Typical Use
+## Patch ideas
 
-1. Patch sequencer triggers into the five trigger inputs.
-2. Use **Decay** and **Filter** to shape each drum voice.
-3. Use **Pan** and **Vol** to build a quick stereo drum mix.
-4. Enable **Link** on voices you want to process externally.
-5. Send the stereo output to TL-Mixes or your main Rack mixer.
+1. Five TL-Seq4 / TL-Bool outputs into the five triggers.
+2. LINK the kick and send its individual output through TL-Pump or an external chain; the rest of the kit stays on L/R.
+3. High-pass the hats (FILTER right) and shorten the open hat with DECAY for a tight minimal groove.
 
 ---
 
