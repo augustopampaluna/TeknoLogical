@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "tl/ui/panel.hpp"
+#include "tl/ui/text_display.hpp"
 #include "tl/dsp/clock.hpp"
 #include "tl/dsp/trigger_source.hpp"
 
@@ -161,14 +162,24 @@ struct TL_Reloj : Module {
 		}
 	}
 
-	void readControls() {
+	// Tempo set by the BPM and FINE knobs.
+	float getBpm() {
 		const float bpm = params[BPM_PARAM].getValue() + params[FINE_PARAM].getValue() * 0.01f;
-		beatsPerSecond = std::min(bpm, MAX_BPM) / 60.0;
+		return std::min(bpm, MAX_BPM);
+	}
+
+	// Position of the CUSTOM knob in RELOJ_RATIOS.
+	int getRatioIndex() {
+		return clamp((int) std::round(params[CUSTOM_PARAM].getValue()), 0, RELOJ_RATIO_COUNT - 1);
+	}
+
+	void readControls() {
+		beatsPerSecond = getBpm() / 60.0;
 		swing = params[SWING_PARAM].getValue() * MAX_SWING;
 		gateTime = params[WIDTH_PARAM].getValue() * 1e-3f;
 
-		const int i = clamp((int) std::round(params[CUSTOM_PARAM].getValue()), 0, RELOJ_RATIO_COUNT - 1);
-		tracks[CUSTOM_OUTPUT].setRatio(RELOJ_RATIOS[i].num, RELOJ_RATIOS[i].den, beat);
+		const RelojRatio& ratio = RELOJ_RATIOS[getRatioIndex()];
+		tracks[CUSTOM_OUTPUT].setRatio(ratio.num, ratio.den, beat);
 	}
 
 	// One lit LED per ring: the last pulse of its output (12 o'clock before the first).
@@ -220,6 +231,34 @@ struct RelojSmallLight : TBase {
 };
 
 
+// Shows the tempo, or the CUSTOM ratio for a moment after its knob moves.
+struct RelojDisplay : tl::ui::TextDisplay {
+	static constexpr double RATIO_TIME = 1.0;  // seconds
+
+	TL_Reloj* module = nullptr;
+	int lastRatio = -1;
+	double ratioUntil = 0.0;
+
+	void step() override {
+		TextDisplay::step();
+		if (!module) {
+			text = "120.00";  // module browser preview
+			return;
+		}
+
+		const double now = system::getTime();
+		const int ratio = module->getRatioIndex();
+		if (ratio != lastRatio) {
+			// Not on the first frame: opening a patch shows the tempo.
+			if (lastRatio >= 0)
+				ratioUntil = now + RATIO_TIME;
+			lastRatio = ratio;
+		}
+		text = now < ratioUntil ? RELOJ_RATIOS[ratio].label : string::f("%.2f", module->getBpm());
+	}
+};
+
+
 struct TL_RelojWidget : ModuleWidget {
 	TL_RelojWidget(TL_Reloj* module) {
 		setModule(module);
@@ -257,9 +296,16 @@ struct TL_RelojWidget : ModuleWidget {
 		addRing(module, TL_Reloj::X2_LIGHT, 19.273f);
 		addRing(module, TL_Reloj::X1_LIGHT, 16.365f);
 
-		// Still to be added as custom widgets:
-		// BPM display, centered at mm2px(Vec(30.461, 13.195))
-		// Clock hands, centered at mm2px(Vec(30.478, 68.974))
+		// Display, on the frame drawn in the panel
+		RelojDisplay* display = new RelojDisplay;
+		display->module = module;
+		display->box.pos = mm2px(Vec(19.279, 8.756));
+		display->box.size = mm2px(Vec(22.528, 8.848));
+		display->color = nvgRGB(0x00, 0xfd, 0xfd);
+		display->stretchX = 0.94f;
+		addChild(display);
+
+		// Still to be added: clock hands, centered at mm2px(Vec(30.478, 68.974))
 	}
 
 	// 16 LEDs clockwise from 12 o'clock; every fourth one is bigger.

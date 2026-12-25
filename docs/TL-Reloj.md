@@ -46,6 +46,7 @@ TL-Reloj is a master clock. It gives you the usual x1, x2 and x4 clocks, one out
 
 ## Behavior
 
+- The display shows the tempo with two decimals. Turning CUSTOM shows its ratio for one second.
 - Play after a pause continues from where the clock stopped.
 - Reset while running jumps to beat 1 and fires every clock output at once. Reset while paused waits for play.
 - WIDTH is a fixed time, not a percentage, so the longest pulse still ends before the next one at 200 BPM and x8.
