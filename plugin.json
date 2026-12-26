@@ -135,6 +135,14 @@
         "Noise",
         "Filter"
       ]
+    },
+    {
+      "slug": "TL_Reloj",
+      "name": "TL-Reloj",
+      "description": "Master clock with swing, custom ratio and LED clock face.",
+      "tags": [
+        "Clock generator"
+      ]
     }
 
 

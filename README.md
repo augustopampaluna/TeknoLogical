@@ -32,6 +32,7 @@ This project favors **musical constraint, immediacy, and coherence** - qualities
 - [TL-Deck](docs/TL-Deck.md) – Stereo WAV player with waveform display.
 - [TL-Treex](docs/TL-Treex.md) – 3-channel stereo mixer with cutoff.
 - [TL-Static](docs/TL-Static.md) – Four-color noise source with XY mix and shared low-pass filter.
+- [TL-Reloj](docs/TL-Reloj.md) – Master clock with swing, custom ratio and LED clock face.
 
 ## Installation
 

@@ -4,6 +4,11 @@ All notable changes to TeknoLogical are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **TL-Reloj**: master clock with x1, x2, x4, custom, minute and hour outputs, swing and LED clock face.
+
 ## 2.2.0
 
 ### Added
