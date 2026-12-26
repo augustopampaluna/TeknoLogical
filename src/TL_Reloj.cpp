@@ -5,6 +5,7 @@
 #include "tl/dsp/trigger_source.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -68,16 +69,21 @@ struct TL_Reloj : Module {
 	};
 
 	static constexpr float MAX_BPM = 200.f;
-	// The master position wraps here. Every ratio and every LED ring completes a
-	// whole number of cycles in 48 beats, so the wrap is seamless.
-	static constexpr double CYCLE_BEATS = 48.0;
+	// Beats per turn of the clock hands: each one passes a number exactly on
+	// every pulse of its output.
+	static constexpr double MIN_HAND_BEATS = 8.0;
+	static constexpr double HOUR_HAND_BEATS = 96.0;
+	// The master position wraps here. Every ratio, LED ring and hand completes a
+	// whole number of cycles in 96 beats, so the wrap is seamless.
+	static constexpr double CYCLE_BEATS = 96.0;
 	// Full swing delays the even 16ths by a third of a 16th (triplet feel).
 	static constexpr double MAX_SWING = 1.0 / 3.0;
 	static constexpr float TRIGGER_TIME = 1e-3f;  // RUN and RESET outputs
 	static constexpr int CONTROL_DIVISION = 32;   // knobs and lights
 
-	bool running = false;
+	std::atomic<bool> running{false};
 	double beat = 0.0;
+	std::atomic<float> displayBeat{0.f};  // copy of beat for the UI thread
 	double beatsPerSecond = 2.0;
 	double swing = 0.0;
 	float gateTime = 0.01f;
@@ -207,6 +213,7 @@ struct TL_Reloj : Module {
 		// After the clocks, so a ratio change never swallows a pulse due now.
 		if (controlDivider.process()) {
 			readControls();
+			displayBeat = (float) beat;
 			writeLights(args.sampleTime * CONTROL_DIVISION);
 		}
 
@@ -259,6 +266,95 @@ struct RelojDisplay : tl::ui::TextDisplay {
 };
 
 
+// The minute and hour hands. The SVGs point at 12 o'clock and turn around the
+// middle of their bottom edge, placed at the center of this widget.
+struct RelojHands : TransparentWidget {
+	struct Hand {
+		std::shared_ptr<window::Svg> svg;
+		double beatsPerTurn = 1.0;
+		double turn = 0.0;  // 0..1, clockwise from 12 o'clock
+
+		// Moves at the clock speed and glides to the real position. This hides the
+		// steps of the audio blocks and turns a reset into a short sweep.
+		void update(double beat, double beatsPerSecond, double deltaTime) {
+			turn += beatsPerSecond / beatsPerTurn * deltaTime;
+			double error = beat / beatsPerTurn - turn;
+			error -= std::round(error);  // shortest way around
+			turn += error * (1.0 - std::exp(-deltaTime / GLIDE_TIME));
+			turn -= std::floor(turn);
+		}
+	};
+
+	static constexpr double GLIDE_TIME = 0.05;  // seconds; a reset sweep lasts about 0.2 s
+
+	TL_Reloj* module = nullptr;
+	Hand minute;
+	Hand hour;
+
+	RelojHands() {
+		minute.svg = Svg::load(asset::plugin(pluginInstance, "res/custom_components/RelojHandMin.svg"));
+		minute.beatsPerTurn = TL_Reloj::MIN_HAND_BEATS;
+		hour.svg = Svg::load(asset::plugin(pluginInstance, "res/custom_components/RelojHandHour.svg"));
+		hour.beatsPerTurn = TL_Reloj::HOUR_HAND_BEATS;
+
+		// Ten past ten, for the module browser preview.
+		minute.turn = 2.0 / 12.0;
+		hour.turn = (10.0 + 1.0 / 6.0) / 12.0;
+	}
+
+	void setModule(TL_Reloj* module) {
+		this->module = module;
+		if (module) {
+			const double beat = module->displayBeat;
+			minute.turn = beat / minute.beatsPerTurn;
+			hour.turn = beat / hour.beatsPerTurn;
+		}
+	}
+
+	void step() override {
+		TransparentWidget::step();
+		if (!module)
+			return;
+		const double deltaTime = clamp((float) APP->window->getLastFrameDuration(), 0.f, 0.1f);
+		const double beatsPerSecond = module->running ? module->getBpm() / 60.0 : 0.0;
+		const double beat = module->displayBeat;
+		minute.update(beat, beatsPerSecond, deltaTime);
+		hour.update(beat, beatsPerSecond, deltaTime);
+	}
+
+	// Light layer: the hands stay bright when the room lights are dimmed.
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer == 1) {
+			drawHand(args.vg, hour);
+			drawHand(args.vg, minute);
+			drawHub(args.vg);
+		}
+		TransparentWidget::drawLayer(args, layer);
+	}
+
+private:
+	void drawHand(NVGcontext* vg, const Hand& hand) {
+		if (!hand.svg || !hand.svg->handle)
+			return;
+		const Vec size = hand.svg->getSize();
+		nvgSave(vg);
+		nvgTranslate(vg, box.size.x * 0.5f, box.size.y * 0.5f);
+		nvgRotate(vg, (float) (2.0 * M_PI * hand.turn));
+		nvgTranslate(vg, -size.x * 0.5f, -size.y);
+		hand.svg->draw(vg);
+		nvgRestore(vg);
+	}
+
+	// Round joint, the same size as the dot on the panel.
+	void drawHub(NVGcontext* vg) {
+		nvgBeginPath(vg);
+		nvgCircle(vg, box.size.x * 0.5f, box.size.y * 0.5f, mm2px(0.905f));
+		nvgFillColor(vg, nvgRGB(0xff, 0xff, 0xff));
+		nvgFill(vg);
+	}
+};
+
+
 struct TL_RelojWidget : ModuleWidget {
 	TL_RelojWidget(TL_Reloj* module) {
 		setModule(module);
@@ -305,15 +401,23 @@ struct TL_RelojWidget : ModuleWidget {
 		display->stretchX = 0.94f;
 		addChild(display);
 
-		// Still to be added: clock hands, centered at mm2px(Vec(30.478, 68.974))
+		// Hands, inside the white circle of the clock face
+		RelojHands* hands = new RelojHands;
+		hands->setModule(module);
+		hands->box.size = mm2px(Vec(27.f, 27.f));
+		hands->box.pos = mm2px(clockCenter()).minus(hands->box.size.div(2.f));
+		addChild(hands);
+	}
+
+	static Vec clockCenter() {
+		return Vec(30.478f, 68.974f);  // mm
 	}
 
 	// 16 LEDs clockwise from 12 o'clock; every fourth one is bigger.
 	void addRing(TL_Reloj* module, int firstLight, float radius) {
-		const Vec center(30.478f, 68.974f);
 		for (int i = 0; i < TL_Reloj::RING_STEPS; ++i) {
 			const float angle = 2.f * (float) M_PI * i / TL_Reloj::RING_STEPS;
-			const Vec pos = mm2px(center.plus(Vec(std::sin(angle), -std::cos(angle)).mult(radius)));
+			const Vec pos = mm2px(clockCenter().plus(Vec(std::sin(angle), -std::cos(angle)).mult(radius)));
 			if (i % 4 == 0)
 				addChild(createLightCentered<SmallLight<WhiteLight>>(pos, module, firstLight + i));
 			else

@@ -43,6 +43,8 @@ TL-Reloj is a master clock. It gives you the usual x1, x2 and x4 clocks, one out
 | Outer ring | x4 output: one LED per pulse, one turn per 4/4 bar. |
 | Middle ring | x2 output: one turn every 2 bars. |
 | Inner ring | x1 output: one turn every 4 bars. |
+| Minute hand (long) | Turns once every 8 beats and passes a number on every MIN pulse. |
+| Hour hand (short) | Turns once every 96 beats and passes a number on every HOUR pulse. |
 
 ## Behavior
 
@@ -52,6 +54,7 @@ TL-Reloj is a master clock. It gives you the usual x1, x2 and x4 clocks, one out
 - WIDTH is a fixed time, not a percentage, so the longest pulse still ends before the next one at 200 BPM and x8.
 - If an output has to fire while its previous pulse is still high (a reset, for example), it goes low for 1 ms first, so the next module always sees a new trigger.
 - Turning CUSTOM while running moves to the new ratio on the same grid, without an extra pulse.
+- The hands move smoothly, stop on pause and sweep back to 12 on a reset.
 - The knobs are saved with the patch. The clock always opens paused, at beat 1.
 
 ## Patch ideas
